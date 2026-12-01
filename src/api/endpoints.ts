@@ -67,18 +67,18 @@ export type Plan = { id: string; name: string; price: string; period: string; fe
 
 const TIPS: Tip[] = [1, 2].map(i => ({
   id: String(i),
-  title: 'Why Your Desk Job is Hurting Your Spine ?',
-  tag: 'Posture',
+  title: 'Three ways to move during a desk break',
+  tag: 'Movement breaks',
   readMin: 4,
   ago: '3d ago',
-  summary: 'Small daily habits at your workstation compound over years. Here is what our Specialists want you to change first.',
+  summary: 'Between tasks, stand up, stretch or take a short walk.',
   image: `https://picsum.photos/seed/tip${i}/600/360`,
 }));
 
 const PLANS: Plan[] = [
-  { id: 'free', name: 'Free', price: '₹0', period: 'forever', features: ['Limited sessions', 'Wellness tips'] },
+  { id: 'free', name: 'Free', price: '₹0', period: 'forever', features: ['Limited sessions', 'Fitness tips'] },
   { id: 'monthly', name: 'Pro Monthly', price: '₹299', period: '/month', features: ['All sessions', 'Tracker & reminders', 'Favourites sync'] },
-  { id: 'yearly', name: 'Pro Yearly', price: '₹1,999', period: '/year', features: ['Everything in Pro', 'Save 45%', 'Priority specialist tips'] },
+  { id: 'yearly', name: 'Pro Yearly', price: '₹1,999', period: '/year', features: ['Everything in Pro', 'Save 45%', 'Priority access to workout tips'] },
 ];
 
 export const ContentApi = {

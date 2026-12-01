@@ -26,7 +26,7 @@ export default function WellnessTipsScreen() {
       return result.tips ?? [];
     } catch (cause) {
       const apiError = cause as ApiError;
-      setError(apiError.detail ?? 'Could not load wellness tips. Please try again.');
+      setError(apiError.detail ?? 'Could not load fitness tips. Please try again.');
       return null;
     } finally {
       setLoading(false);
@@ -54,7 +54,7 @@ export default function WellnessTipsScreen() {
       }
       await Linking.openURL(selected.pdf_url);
     } catch (cause: any) {
-      setError(cause?.message ?? 'Could not open this wellness tip. Please try again.');
+      setError(cause?.message ?? 'Could not open this fitness tip. Please try again.');
     } finally {
       setOpeningTip(null);
     }
@@ -65,8 +65,8 @@ export default function WellnessTipsScreen() {
     <Screen>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.heading}>
-          <Text style={{ color: theme.text, fontSize: 25, fontWeight: '800' }}>Wellness Tips</Text>
-          <Text style={{ color: theme.subtext, fontSize: 13, marginTop: 5 }}>Practical guidance for a healthier spine</Text>
+          <Text style={{ color: theme.text, fontSize: 25, fontWeight: '800' }}>Fitness Tips</Text>
+          <Text style={{ color: theme.subtext, fontSize: 13, marginTop: 5 }}>Ideas for staying active between workouts.</Text>
         </View>
 
         {loading ? <ActivityIndicator size="large" color={theme.primary} style={{ marginTop: 56 }} /> : null}
@@ -78,7 +78,7 @@ export default function WellnessTipsScreen() {
         {!loading && !error && tips.length === 0 ? <View style={[styles.message, { backgroundColor: cardBackground, borderColor: theme.border }]}>
           <View style={[styles.iconCircle, { backgroundColor: theme.dark ? '#253775' : '#FCEFFC' }]}><Ionicons name="leaf-outline" size={31} color={theme.primary} /></View>
           <Text style={{ color: theme.text, fontSize: 18, fontWeight: '700', textAlign: 'center', marginTop: 13 }}>No tips yet</Text>
-          <Text style={{ color: theme.subtext, fontSize: 13, textAlign: 'center', marginTop: 6 }}>New wellness tips will appear here when they are available.</Text>
+          <Text style={{ color: theme.subtext, fontSize: 13, textAlign: 'center', marginTop: 6 }}>Check back for new fitness tips.</Text>
         </View> : null}
 
         {tips.map(tip => <Pressable key={tip.tip_id} onPress={() => void openTip(tip)} style={[styles.tipCard, { backgroundColor: cardBackground, borderColor: theme.border }]}>
@@ -110,7 +110,7 @@ const styles = StyleSheet.create({
   thumbnailWrap: { width: '100%', aspectRatio: 720 / 509, borderRadius: 14, overflow: 'hidden', backgroundColor: '#DDE8F8' },
   thumbnail: { width: '100%', height: '100%' },
   pdfPill: { position: 'absolute', bottom: 11, left: 11, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 9, paddingVertical: 6, borderRadius: 14, backgroundColor: 'rgba(12,31,75,0.72)' },
-  opening: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(12,31,75,0.35)' },
+  opening: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(12,31,75,0.35)' },
   tipInfo: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
   message: { minHeight: 190, padding: 24, borderRadius: 22, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   iconCircle: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center' },

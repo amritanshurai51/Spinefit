@@ -34,7 +34,7 @@ function Tabs() {
     <Tab.Navigator screenOptions={({ route }) => ({
       headerShown: false, tabBarStyle: { backgroundColor: '#FFFFFF', borderTopWidth: 0, height: 64 + insets.bottom, paddingBottom: 8 + insets.bottom, paddingTop: 6 },
       tabBarActiveTintColor: '#F0A3EF', tabBarInactiveTintColor: '#183675',
-      tabBarLabel: ({ focused }) => <Text style={{ color: focused ? '#F0A3EF' : '#183675', fontSize: 10, fontWeight: '500' }}>{route.name}</Text>,
+      tabBarLabel: ({ focused, children }) => <Text style={{ color: focused ? '#F0A3EF' : '#183675', fontSize: 10, fontWeight: '500' }}>{children}</Text>,
       tabBarItemStyle: { transform: [{ translateY: -8 }] },
       tabBarIcon: ({ focused, size }) => (
         <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: focused ? '#F0A3EF' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
@@ -47,7 +47,7 @@ function Tabs() {
       ),
     })}>
       <Tab.Screen name="Home" component={HomeScreen} />
-      <Tab.Screen name="Wellness Tips" component={WellnessTipsScreen} />
+      <Tab.Screen name="Wellness Tips" component={WellnessTipsScreen} options={{ title: 'Fitness Tips' }} />
       <Tab.Screen name="Tracker" component={TrackerScreen} />
       <Tab.Screen name="Library" component={LibraryScreen} />
       <Tab.Screen name="Profile" component={ProfileScreen} />

@@ -1,11 +1,65 @@
 # SpineFit (React Native / Expo)
 
 ## Run
-    npm install
-    cp .env.example .env      # put the backend URL
-    npx expo start            # press a (Android) or i (iOS), or scan QR with Expo Go
+Use the Node version pinned in `.nvmrc`. Firebase requires Node 24.12 or newer;
+Node 22 produces package engine warnings. EAS build profiles use the same pinned
+Node version.
 
-Video + push tokens need a dev build for full features: `npx expo run:android` / `npx expo run:ios`.
+    nvm install
+    nvm use
+    npm ci
+    cp .env.example .env      # first setup only; set the backend URL
+    npx expo start --clear --dev-client --lan
+
+This project uses Expo SDK 58 and React Native 0.88. Install a matching SpineFit
+development build on your phone. Expo Go does not include the app's native Google
+Sign-In, Health Connect, and HealthKit modules. With the Android SDK configured,
+build locally using `npx expo run:android --device`; EAS builds must use the
+`development` profile for Metro testing.
+
+Keep the phone and computer on the same network. Open the QR link in the
+development build, or enter `http://<computer-LAN-IP>:8081` in its launcher.
+SDK 58's `exp+spinefit://?__expo_url=...` links are valid but cannot be parsed by
+an SDK 57 development launcher. Rebuild the APK when changing Expo SDK or native
+dependencies; `--clear` only clears Metro's cache.
+
+After switching branches with different dependencies, run `nvm use`, `npm ci`,
+and restart Metro. Check TypeScript with `npx tsc --noEmit`.
+
+The optional install scripts for `@firebase/util` and `protobufjs` are explicitly
+disabled in `package.json`. Firebase is configured by the app, so its automatic
+configuration script is unnecessary; the protobuf script only prints version
+warnings.
+
+## Android builds
+
+This checkout is linked to the Expo project
+[`@aston10/spinefit`](https://expo.dev/accounts/aston10/projects/spinefit).
+Use that account when building. The project's `.npmrc` enables
+`legacy-peer-deps` for consistent local and EAS installs.
+
+Build an installable testing APK with the `preview` profile:
+
+    nvm use
+    npm ci
+    npx eas-cli@latest whoami
+    npx eas-cli@latest build --platform android --profile preview
+
+The preview APK includes the JavaScript bundle and runs without Metro. Download
+it from the build link printed by EAS and install it on an Android phone.
+After testing the APK, build the Play Store AAB separately:
+
+    npx eas-cli@latest build --platform android --profile production
+
+EAS manages Android version codes remotely; the production profile increments
+the version code automatically. Keep the existing Android package name and
+reuse the Android keystore stored in the project's Expo credentials.
+
+The current Firebase project is `fitnessapp-969b6`. For Google sign-in, add the
+new keystore's SHA-1 to its Android app (`com.fineurspinefitness.app`). View the
+fingerprint with `npx eas-cli@latest credentials --platform android`. For Play
+Store installs, also register the Play Console app-signing SHA-1. Replace
+`google-services.json` if Firebase provides an updated configuration.
 
 ## Legal documents
 
@@ -28,7 +82,7 @@ uses the hosted Privacy Policy URL configured in `app.json` and `src/config.ts`.
 
 ## Flow
 Welcome (logo, Get Started, "Already member? Login") -> Plans (X top-left closes) -> Login
-(Welcome back, Forgot email/password, Create account) -> Tabs: Home, Wellness Tips, Tracker, Favourite, Profile.
+(Welcome back, Forgot email/password, Create account) -> Tabs: Home, Fitness Tips, Tracker, Library, Profile.
 
 ## Backend and authentication
 Email/password sign-in, account creation, and password reset use Firebase Authentication.

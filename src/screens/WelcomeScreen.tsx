@@ -18,10 +18,10 @@ export default function WelcomeScreen({ navigation }: any) {
 
         <View style={{ alignItems: 'center', marginBottom: 26 }}>
           {/* <Text style={{ color: theme.text, fontSize: 27, lineHeight: 31, fontWeight: '700', textAlign: 'center', letterSpacing: -0.7 }}>
-            Move better{ '\n' }with specialist-{ '\n' }led spine care.
+            Find your next workout.
           </Text>
           <Text style={{ color: theme.subtext, fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 12, paddingHorizontal: 8 }}>
-            Consultations, guided recovery and{ '\n' }trusted support products, in one place.
+            Follow a guided routine from warm-up to cool-down.
           </Text> */}
           <Button
             title="Get started"

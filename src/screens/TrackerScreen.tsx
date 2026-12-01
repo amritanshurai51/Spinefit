@@ -571,7 +571,7 @@ export default function TrackerScreen() {
         <Pressable disabled={draftGlassSize === glassSize && draftGoalMl === dailyGoalMl} onPress={() => void saveWaterSettings()} style={{ height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 13, backgroundColor: draftGlassSize === glassSize && draftGoalMl === dailyGoalMl ? '#B58BBF' : '#F2B6F1' }}><Text style={{ color: '#182454', fontSize: 13, fontWeight: '800' }}>Save Changes</Text></Pressable>
       </LinearGradient> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, marginBottom: 9 }}>
-        <Text style={{ color: theme.text, fontSize: 16, fontWeight: '800' }}>Water Analysis</Text>
+        <Text style={{ color: theme.text, fontSize: 16, fontWeight: '800' }}>Water intake history</Text>
         <Pressable onPress={() => editingWaterHistory ? setEditingWaterHistory(false) : beginWaterHistoryEdit()} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 17, backgroundColor: navy }}><Ionicons name={editingWaterHistory ? 'close' : 'create-outline'} size={13} color="#fff" /><Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>{editingWaterHistory ? 'Cancel' : 'Edit'}</Text></Pressable>
       </View>
       {editingWaterHistory ? <LinearGradient colors={panel} style={{ borderRadius: 21, padding: 17, marginBottom: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' }}>

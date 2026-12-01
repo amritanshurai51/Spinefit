@@ -26,7 +26,7 @@ export default function ForgotPasswordScreen({ navigation }: any) {
         <View style={{ alignItems: 'center', marginTop: 22 }}>
           <View style={{ width: 66, height: 66, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.35)', borderColor: 'rgba(255,255,255,0.85)', borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginBottom: 18 }}><Ionicons name="lock-closed-outline" size={25} color="#103477" /></View>
           <Text style={{ color: '#090A12', fontSize: 23, fontWeight: '700', textAlign: 'center' }}>Reset Password</Text>
-          <Text style={{ color: '#17141C', fontSize: 12, textAlign: 'center', lineHeight: 19, marginTop: 5, marginBottom: 18, paddingHorizontal: 12 }}>Create a new password and get back to your wellness journey.</Text>
+          <Text style={{ color: '#17141C', fontSize: 12, textAlign: 'center', lineHeight: 19, marginTop: 5, marginBottom: 18, paddingHorizontal: 12 }}>Enter your account email to get a password reset link.</Text>
         </View>
         <Text style={{ color: '#103477', fontSize: 12, fontWeight: '600', marginBottom: 7 }}>Email</Text>
         <Input icon="mail-outline" placeholder="Email address" keyboardType="email-address" value={email} onChangeText={setEmail} containerStyle={fieldStyle} />

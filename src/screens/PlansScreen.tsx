@@ -30,7 +30,7 @@ export default function PlansScreen({ navigation }: any) {
           </Pressable>
         </View>
 
-        <Text style={[styles.title, { color: ink }]}>Care for your{ '\n' }spine, every day.</Text>
+        <Text style={[styles.title, { color: ink }]}>Choose your{ '\n' }workout plan.</Text>
 
         <View style={{ height: Math.min(150, Math.max(112, height * 0.19)) }} />
 
@@ -95,7 +95,7 @@ const styles = StyleSheet.create({
   planCard: { minHeight: 76, borderRadius: 19, borderWidth: 1, paddingHorizontal: 15, flexDirection: 'row', alignItems: 'center', gap: 13, shadowColor: '#0B2F7A', shadowOpacity: 0.06, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   selectedPlanCard: { minHeight: 86 },
   activePlanShadow: { shadowColor: '#4C1D95', shadowOpacity: 0.38, shadowRadius: 18, shadowOffset: { width: 0, height: 14 }, elevation: 8 },
-  activePlanGradient: { ...StyleSheet.absoluteFillObject, borderRadius: 18 },
+  activePlanGradient: { ...StyleSheet.absoluteFill, borderRadius: 18 },
   radio: { width: 22, height: 22, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   selectedRadio: { width: 22, height: 22, borderRadius: 12 },
   planDetails: { flex: 1 },

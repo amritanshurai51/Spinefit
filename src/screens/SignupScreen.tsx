@@ -31,7 +31,7 @@ export default function SignupScreen({ navigation }: any) {
           <View style={{ position: 'absolute', alignSelf: 'center' }}><Logo size={40} /></View>
         </View>
         <Text style={{ color: '#080A12', fontSize: 28, lineHeight: 31, fontWeight: '700', marginTop: 27 }}>Create your account</Text>
-        <Text style={{ color: '#14121A', fontSize: 14, marginBottom: 9 }}>Your journey to better spine health starts here.</Text>
+        <Text style={{ color: '#14121A', fontSize: 14, marginBottom: 9 }}>Follow guided workouts and keep track of your progress.</Text>
 
         <Text style={label}>Name</Text>
         <Input icon="person-outline" placeholder="Full name" value={name} onChangeText={setName} containerStyle={fieldStyle} />

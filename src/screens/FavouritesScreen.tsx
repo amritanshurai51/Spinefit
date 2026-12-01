@@ -52,7 +52,7 @@ export default function FavouritesScreen({ navigation }: Props) {
   const clearSaved = () => {
     const count = isVideos ? ids.length : tipItems.length;
     if (!count) return;
-    Alert.alert('Clear saved items?', `Remove all ${isVideos ? 'saved videos' : 'saved wellness tips'}?`, [
+    Alert.alert('Clear saved items?', `Remove all ${isVideos ? 'saved videos' : 'saved fitness tips'}?`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Clear', style: 'destructive', onPress: isVideos ? clearVideos : clearTips },
     ]);
@@ -91,7 +91,7 @@ export default function FavouritesScreen({ navigation }: Props) {
           </Pressable>
           <Pressable onPress={() => setTab('tips')} style={[styles.segmentButton, !isVideos && styles.segmentActive]}>
             <SvgXml xml={wellnessTipIconXml.replace(/#9CA5D0/g, !isVideos ? '#20123C' : '#9CA5D0')} width={20} height={20} />
-            <Text style={[styles.segmentText, { color: !isVideos ? '#25163D' : '#9CA5D0' }, !isVideos && styles.segmentTextActive]}>Wellness Tips</Text>
+            <Text style={[styles.segmentText, { color: !isVideos ? '#25163D' : '#9CA5D0' }, !isVideos && styles.segmentTextActive]}>Fitness Tips</Text>
             <Text style={[styles.countBubble, { color: !isVideos ? '#49315A' : '#9CA5D0' }, !isVideos && styles.countBubbleActive]}>{tipItems.length}</Text>
           </Pressable>
         </View>

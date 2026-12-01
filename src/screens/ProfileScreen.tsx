@@ -244,7 +244,7 @@ export default function ProfileScreen({ navigation }: any) {
         <View style={{ backgroundColor: NAVY_LIGHT, borderRadius: 17, paddingVertical: 2 }}>
           {row('lock-closed-outline', 'Change password', 'Update your account password', () => unavailable('Change password'))}
           <View style={{ height: 1, backgroundColor: '#FFFFFF18', marginHorizontal: 12 }} />
-          {row('call-outline', 'Contact the clinic', 'Call, WhatsApp or email us', () => unavailable('Contact the clinic'))}
+          {row('call-outline', 'Contact support', 'Get help with your account', () => unavailable('Contact support'))}
           <View style={{ height: 1, backgroundColor: '#FFFFFF18', marginHorizontal: 12 }} />
           {row('card-outline', 'Subscription', 'Check your plan and renewal', () => unavailable('Subscription'))}
         </View>
@@ -255,7 +255,7 @@ export default function ProfileScreen({ navigation }: any) {
           {settingRow('notifications-outline', 'Notifications', 'Reminders and updates on this device', settings.notifications, value => toggleSetting('notifications', value))}
           <View style={{ height: 1, backgroundColor: '#FFFFFF18', marginHorizontal: 12 }} />
           {/* Email updates are temporarily disabled; keep the option for later.
-          {settingRow('mail-outline', 'Email updates', 'Plan, billing and clinic news', settings.emailUpdates, value => toggleSetting('emailUpdates', value))}
+          {settingRow('mail-outline', 'Email updates', 'Plan, billing and app updates', settings.emailUpdates, value => toggleSetting('emailUpdates', value))}
           <View style={{ height: 1, backgroundColor: '#FFFFFF18', marginHorizontal: 12 }} />
           */}
           {settingRow('time-outline', 'Daily exercise reminder', 'A nudge to do your routine', settings.exerciseReminder, value => toggleSetting('exerciseReminder', value))}
