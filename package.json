@@ -14,7 +14,9 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "legal:sync": "node scripts/sync-legal-documents.cjs",
-    "legal:check": "node scripts/sync-legal-documents.cjs --check"
+    "legal:check": "node scripts/sync-legal-documents.cjs --check",
+    "billing:check": "node scripts/check-billing-env.cjs",
+    "eas-build-pre-install": "node scripts/check-billing-env.cjs"
   },
   "dependencies": {
     "@expo-google-fonts/sora": "^0.4.2",
@@ -47,6 +49,7 @@
     "react-native": "0.88.1",
     "react-native-health-connect": "^4.1.3",
     "react-native-nitro-modules": "^0.37.1",
+    "react-native-purchases": "^12.1.0",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.30.1",
@@ -57,6 +60,7 @@
   "devDependencies": {
     "@babel/core": "^7.25.2",
     "@types/react": "~19.3.0",
+    "react-refresh": "0.19.0",
     "typescript": "~6.0.3"
   }
 }

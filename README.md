@@ -81,8 +81,18 @@ updating the bundled HTML does not publish changes to those pages. Health Connec
 uses the hosted Privacy Policy URL configured in `app.json` and `src/config.ts`.
 
 ## Flow
-Welcome (logo, Get Started, "Already member? Login") -> Plans (X top-left closes) -> Login
+Welcome (logo, Get Started, "Already member? Login") -> Login
 (Welcome back, Forgot email/password, Create account) -> Tabs: Home, Fitness Tips, Tracker, Library, Profile.
+Profile -> Subscription opens the paywall (only in builds with RevenueCat keys).
+
+## Subscriptions
+RevenueCat (`react-native-purchases`) with custom screens: one monthly plan plus
+patient promo codes. Setup, keys, store configuration and testing are in
+[docs/BILLING.md](docs/BILLING.md). The promo-code and subscription-sync backend
+endpoints are not implemented yet; the required contract is in
+[docs/PROMO_CODE_API.md](docs/PROMO_CODE_API.md). Use public SDK keys only, and
+put the RevenueCat Test Store key in development builds only; EAS builds run
+`npm run eas-build-pre-install` to enforce this.
 
 ## Backend and authentication
 Email/password sign-in, account creation, and password reset use Firebase Authentication.

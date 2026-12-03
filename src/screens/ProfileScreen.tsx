@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '../components/ui';
 import { useAuth } from '../store/AuthContext';
+import { useSubscription } from '../store/SubscriptionContext';
 import { useTheme } from '../theme/ThemeContext';
 import { setReminder } from '../services/notifications';
 import { friendlyAuthError } from '../api/firebase';
@@ -44,6 +45,7 @@ function IconBox({ name }: { name: React.ComponentProps<typeof Ionicons>['name']
 export default function ProfileScreen({ navigation }: any) {
   const { theme, setMode } = useTheme();
   const { profile, user, logout, updateName, deleteAccount } = useAuth();
+  const { available: billingAvailable, isPremium } = useSubscription();
   const [settings, setSettings] = useState<ProfileSettings>(DEFAULT_SETTINGS);
   const [timePickerVisible, setTimePickerVisible] = useState(false);
   const [editNameVisible, setEditNameVisible] = useState(false);
@@ -249,6 +251,16 @@ export default function ProfileScreen({ navigation }: any) {
           {row('card-outline', 'Subscription', 'Check your plan and renewal', () => unavailable('Subscription'))}
         </View>
         */}
+
+        {/* Shown only in builds with RevenueCat configured, so builds without billing keys are unchanged. */}
+        {billingAvailable && (
+          <>
+            {sectionTitle('Subscription')}
+            <View style={{ backgroundColor: NAVY_LIGHT, borderRadius: 17, paddingVertical: 2 }}>
+              {row('card-outline', 'Subscription', isPremium ? 'Premium is active' : 'Monthly plan and patient promo codes', () => navigation.navigate('Plans'))}
+            </View>
+          </>
+        )}
 
         {sectionTitle('Notifications')}
         <View style={{ backgroundColor: NAVY_LIGHT, borderRadius: 17, paddingVertical: 2 }}>

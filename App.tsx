@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { AuthProvider } from './src/store/AuthContext';
+import { SubscriptionProvider } from './src/store/SubscriptionContext';
 import { ContentProvider } from './src/store/ContentContext';
 import { FavouritesProvider } from './src/store/FavouritesContext';
 import { WaterIntakeProvider } from './src/store/useWaterIntake';
@@ -27,6 +28,6 @@ export default function App() {
   if (!fontsLoaded) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator /></View>;
 
   return (
-    <SafeAreaProvider><ThemeProvider><AuthProvider><WaterIntakeProvider><ContentProvider><FavouritesProvider><Inner /></FavouritesProvider></ContentProvider></WaterIntakeProvider></AuthProvider></ThemeProvider></SafeAreaProvider>
+    <SafeAreaProvider><ThemeProvider><AuthProvider><SubscriptionProvider><WaterIntakeProvider><ContentProvider><FavouritesProvider><Inner /></FavouritesProvider></ContentProvider></WaterIntakeProvider></SubscriptionProvider></AuthProvider></ThemeProvider></SafeAreaProvider>
   );
 }

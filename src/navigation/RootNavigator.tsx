@@ -11,8 +11,10 @@ import { wellnessIconXml } from '../assets/wellnessIconXml';
 import { useAuth } from '../store/AuthContext';
 import { useTheme } from '../theme/ThemeContext';
 import WelcomeScreen from '../screens/WelcomeScreen';
-// Plans onboarding is temporarily disabled; retain the screen for later:
-// import PlansScreen from '../screens/PlansScreen';
+// The subscription paywall lives in the signed-in stack: RevenueCat uses the
+// Firebase UID as its App User ID and promo validation is authenticated.
+import PlansScreen from '../screens/PlansScreen';
+import DiscountedPlanScreen from '../screens/DiscountedPlanScreen';
 import LoginScreen from '../screens/LoginScreen';
 import SignupScreen from '../screens/SignupScreen';
 import ForgotPasswordScreen from '../screens/ForgotPasswordScreen';
@@ -66,13 +68,12 @@ export default function RootNavigator() {
             <Stack.Screen name="Main" component={Tabs} />
             <Stack.Screen name="SessionDetail" component={SessionDetailScreen} />
             <Stack.Screen name="WaterIntake" component={WaterIntakeScreen} options={{ animation: 'slide_from_right' }} />
+            <Stack.Screen name="Plans" component={PlansScreen} options={{ animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="DiscountedPlan" component={DiscountedPlanScreen} options={{ animation: 'slide_from_right' }} />
           </>
         ) : (
           <>
             <Stack.Screen name="Welcome" component={WelcomeScreen} />
-            {/* Plans onboarding is temporarily disabled; retain its route for later:
-            <Stack.Screen name="Plans" component={PlansScreen} options={{ presentation: 'modal' }} />
-            */}
             <Stack.Screen name="Login" component={LoginScreen} />
             <Stack.Screen name="Signup" component={SignupScreen} />
             <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
