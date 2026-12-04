@@ -9,6 +9,7 @@ import {
 } from 'firebase/auth';
 import { auth } from '../api/firebase';
 import { Api, Profile } from '../api/endpoints';
+import { hasActiveRevenueCatEntitlement, identifyRevenueCatUser } from '../services/revenueCat';
 
 const Ctx = createContext<any>(null);
 
@@ -16,6 +17,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [loading, setLoading] = useState(true);
   const [fbUser, setFbUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [hasSubscription, setHasSubscription] = useState(false);
+  const [forceLogin, setForceLogin] = useState(false);
   const registering = useRef(false);
   const googleLoginInProgress = useRef(false);
 
@@ -23,9 +26,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     setFbUser(user);
     if (!user) {
       setProfile(null);
+      setHasSubscription(false);
       setLoading(false);
       return;
     }
+    setLoading(true);
+    await identifyRevenueCatUser(user.uid);
+    setHasSubscription(await hasActiveRevenueCatEntitlement());
     // Google sign-in validates /auth/me in googleAuth before releasing the
     // navigator from its loading state.
     if (googleLoginInProgress.current) return;
@@ -37,10 +44,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   }), []);
 
   const login = async (email: string, password: string) => {
+    setForceLogin(false);
     await signInWithEmailAndPassword(auth, email, password);
   };
 
   const loginWithGoogle = async () => {
+    setForceLogin(false);
     googleLoginInProgress.current = true;
     setLoading(true);
     try {
@@ -60,6 +69,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     registering.current = true;
     try {
       await createUserWithEmailAndPassword(auth, email, password);
+      if (auth.currentUser) await identifyRevenueCatUser(auth.currentUser.uid);
       const me = await Api.me();
       setProfile(name?.trim() ? await Api.setName(name.trim()) : me);
     } finally {
@@ -69,7 +79,17 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const resetPassword = (email: string) => sendPasswordResetEmail(auth, email);
   const logout = () => signOut(auth);
+  const logoutToLogin = async () => {
+    setForceLogin(true);
+    await signOut(auth);
+  };
   const updateName = async (name: string) => setProfile(await Api.setName(name));
+
+  const refreshSubscription = async () => {
+    const active = await hasActiveRevenueCatEntitlement();
+    setHasSubscription(active);
+    return active;
+  };
 
   const deleteAccount = async () => {
     const user = auth.currentUser;
@@ -87,6 +107,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     <Ctx.Provider value={{
       loading,
       token: fbUser ? fbUser.uid : null,
+      hasSubscription,
+      forceLogin,
       user: fbUser,
       profile,
       login,
@@ -94,6 +116,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       register,
       resetPassword,
       logout,
+      logoutToLogin,
+      refreshSubscription,
       updateName,
       deleteAccount,
     }}>

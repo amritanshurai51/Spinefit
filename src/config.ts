@@ -1,6 +1,11 @@
 export const BASE_URL = 'https://spinefit-production-3e5d7a3e.up.railway.app';
 export const PRIVACY_POLICY_URL = 'https://sites.google.com/view/fineurspine-privacy-policy/home';
 
+// RevenueCat public SDK keys are safe to include in the client app.
+// Never use the Test Store key in a release build.
+export const REVENUECAT_TEST_STORE_KEY = 'test_kLhpFKTniMvhjLIuOlpzPJmPGKh';
+export const REVENUECAT_GOOGLE_PLAY_KEY = 'goog_jtdtrVgMPjVmZoEUYUlBVgPgLpo';
+
 export const firebaseConfig = {
   apiKey: 'AIzaSyBj8C8JZIseHsLbplZZdDOeTkUzutGr0Ag',
   authDomain: 'fitnessapp-969b6.firebaseapp.com',

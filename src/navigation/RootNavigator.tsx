@@ -11,8 +11,7 @@ import { wellnessIconXml } from '../assets/wellnessIconXml';
 import { useAuth } from '../store/AuthContext';
 import { useTheme } from '../theme/ThemeContext';
 import WelcomeScreen from '../screens/WelcomeScreen';
-// Plans onboarding is temporarily disabled; retain the screen for later:
-// import PlansScreen from '../screens/PlansScreen';
+import PlansScreen from '../screens/PlansScreen';
 import LoginScreen from '../screens/LoginScreen';
 import SignupScreen from '../screens/SignupScreen';
 import ForgotPasswordScreen from '../screens/ForgotPasswordScreen';
@@ -56,23 +55,29 @@ function Tabs() {
 }
 
 export default function RootNavigator() {
-  const { token, loading } = useAuth(); const { theme } = useTheme();
+  const { token, loading, hasSubscription, forceLogin } = useAuth(); const { theme } = useTheme();
   if (loading) return <View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator /></View>;
   return (
     <NavigationContainer theme={theme.dark ? DarkTheme : DefaultTheme}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
-        {token ? (
+        {token && hasSubscription ? (
           <>
             <Stack.Screen name="Main" component={Tabs} />
             <Stack.Screen name="SessionDetail" component={SessionDetailScreen} />
             <Stack.Screen name="WaterIntake" component={WaterIntakeScreen} options={{ animation: 'slide_from_right' }} />
           </>
+        ) : token ? (
+          <Stack.Screen name="Plans" component={PlansScreen} options={{ presentation: 'modal' }} />
+        ) : forceLogin ? (
+          <>
+            <Stack.Screen name="Login" component={LoginScreen} />
+            <Stack.Screen name="Signup" component={SignupScreen} />
+            <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+          </>
         ) : (
           <>
             <Stack.Screen name="Welcome" component={WelcomeScreen} />
-            {/* Plans onboarding is temporarily disabled; retain its route for later:
             <Stack.Screen name="Plans" component={PlansScreen} options={{ presentation: 'modal' }} />
-            */}
             <Stack.Screen name="Login" component={LoginScreen} />
             <Stack.Screen name="Signup" component={SignupScreen} />
             <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
@@ -82,3 +87,4 @@ export default function RootNavigator() {
     </NavigationContainer>
   );
 }
+

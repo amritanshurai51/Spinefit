@@ -25,7 +25,7 @@ export default function WelcomeScreen({ navigation }: any) {
           </Text> */}
           <Button
             title="Get started"
-            onPress={() => navigation.navigate('Signup')}
+            onPress={() => navigation.navigate('Plans')}
             style={{ width: '100%', height: 51, borderRadius: 16, marginTop: 11, backgroundColor: theme.primary }}
           />
           <Text style={{ textAlign: 'center', marginTop: 11, fontSize: 12, color: theme.subtext }}>
