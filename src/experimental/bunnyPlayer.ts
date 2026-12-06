@@ -75,7 +75,8 @@ export type ViewMilestone = 'started' | 'half' | 'completed';
 /**
  * Progress → the backend's video-view milestones (POST /videos/{id}/views on
  * the dashboard backend). Returns the milestones newly reached at this
- * progress (0..1). "completed" at 95% so end credits don't block completion.
+ * progress (0..1). "completed" at 90%, as API.md defines it, so closing the
+ * last seconds still counts.
  */
 export function milestonesReached(progress: number, already: Set<ViewMilestone>): ViewMilestone[] {
   const reached: ViewMilestone[] = [];
@@ -87,6 +88,6 @@ export function milestonesReached(progress: number, already: Set<ViewMilestone>)
   };
   check('started', 0);
   check('half', 0.5);
-  check('completed', 0.95);
+  check('completed', 0.9);
   return reached;
 }

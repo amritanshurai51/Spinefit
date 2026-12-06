@@ -7,6 +7,25 @@ remains the default. The Bunny player is used only in builds made with
 falls back to expo-video on any error. No build was made and nothing was
 uploaded; device playback is **not yet verified**.
 
+## Update 2026-12-06: the caption cause is found, and it isn't the player
+
+A read-only probe of the live library (run inside the backend container,
+GET requests only; details in the backend's
+`docs/VERIFICATION_2026-12-06.md` §6):
+
+- **None of the 5 videos in the Bunny library has a caption track**
+  (`captions: []`; 3–7 second clips, never transcribed).
+- The signed HLS master playlist has no `SUBTITLES` entries; token
+  authentication works for the master, the relative variant playlists and the
+  segments (unsigned → 403, signed → 200).
+- So expo-video has nothing to show, and the Bunny SDK would have nothing
+  either. **Don't build this branch for captions** until a real video has a
+  caption track and the master playlist has been re-checked.
+- The library's caption-in-playlist option could not be read (needs the
+  Bunny account API key). It only matters once a caption exists.
+
+The `completed` milestone now fires at 90%, matching the backend contract.
+
 ## Summary
 
 - **Compatible on paper and in config**: SDK 1.1.2 (official, MIT, BunnyWay)
@@ -80,7 +99,7 @@ and a small switch in `src/screens/SessionDetailScreen.tsx` (11 lines added).
 | Signed playback tokens | Supported via `source.token`/`expires` (embed token). Backend already provides it. Device check needed (issue #80). |
 | Caption selection | **No API.** No caption prop, no track list, no default-language option in the player types; the SDK docs say captions and controls are configured in the Bunny dashboard. The app's current rule (hand-made `en` over `en-auto`) cannot be enforced from the app. |
 | Playback controls | `controls` on/off only (appearance from Bunny's player settings). Imperative `play`, `pause`, `seekTo`, `skipForward/Backward`, `setVolume`, `setPlaybackRate`, `mute`. Fullscreen: not documented. PiP: Android only (disabled here). |
-| Progress events | `onProgress {positionMs, durationMs, progress}`, `onPlay/onPause/onEnd`, `onBuffering`, `onError {code, category, httpStatus}`. Mapped to the backend's view milestones (started, half, completed at 95%) in `milestonesReached`; not sent anywhere yet because the closed-test backend has no `POST /videos/{id}/views`. |
+| Progress events | `onProgress {positionMs, durationMs, progress}`, `onPlay/onPause/onEnd`, `onBuffering`, `onError {code, category, httpStatus}`. Mapped to the backend's view milestones (started, half, completed at 90%) in `milestonesReached`; not sent anywhere yet because the closed-test backend has no `POST /videos/{id}/views`. |
 | Existing session logic | None to preserve: no branch of the app reports progress or calls `/session-days` yet. The milestone callback is the integration point. |
 | Offline downloads / local MP4 | **Not supported by the SDK** (source is a video GUID). expo-video stays for local files. The app has no offline playback yet (download buttons hidden); when added, it should play the backend's prepared MP4s (captions embedded as a text track) with expo-video. |
 | Android/iOS configuration | See the tables above; Android Kotlin pin and desugaring are automatic, permissions removed. |
