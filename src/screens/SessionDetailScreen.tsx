@@ -9,6 +9,8 @@ import { Api, PlayInfo } from '../api/endpoints';
 import { useContent } from '../store/ContentContext';
 import { useTheme } from '../theme/ThemeContext';
 import { useFavourites } from '../store/FavouritesContext';
+import BunnyOnlinePlayer from '../experimental/BunnyOnlinePlayer';
+import { bunnySourceFromEmbedUrl, EXPERIMENTAL_BUNNY_PLAYER } from '../experimental/bunnyPlayer';
 
 function Player({ uri }: { uri: string }) {
   const { theme } = useTheme();
@@ -72,7 +74,15 @@ export default function SessionDetailScreen({ route, navigation }: any) {
   return (
     <Screen>
       <Pressable onPress={() => navigation.goBack()} style={{ padding: 16 }}><Ionicons name="chevron-back" size={26} color={theme.text} /></Pressable>
-      <Player uri={s.hls_url} />
+      {(() => {
+        // EXPERIMENT: Bunny's native player only when the build opts in and the
+        // backend sent a signed embed URL; expo-video otherwise and as fallback.
+        const bunnySource = EXPERIMENTAL_BUNNY_PLAYER ? bunnySourceFromEmbedUrl(s.embed_url) : null;
+        const expoVideo = <Player uri={s.hls_url} />;
+        return bunnySource
+          ? <BunnyOnlinePlayer key={s.video_id} source={bunnySource} fallback={expoVideo} />
+          : expoVideo;
+      })()}
       <ScrollView contentContainerStyle={{ padding: 20 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <Text style={{ flex: 1, fontSize: 22, fontWeight: '800', color: theme.text }}>{s.title}</Text>
