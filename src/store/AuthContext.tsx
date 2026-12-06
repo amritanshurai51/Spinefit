@@ -9,6 +9,7 @@ import {
 } from 'firebase/auth';
 import { auth } from '../api/firebase';
 import { Api, Profile } from '../api/endpoints';
+import { CustomerInfo } from 'react-native-purchases';
 import { hasActiveRevenueCatEntitlement, identifyRevenueCatUser } from '../services/revenueCat';
 
 const Ctx = createContext<any>(null);
@@ -85,8 +86,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
   const updateName = async (name: string) => setProfile(await Api.setName(name));
 
-  const refreshSubscription = async () => {
-    const active = await hasActiveRevenueCatEntitlement();
+  const refreshSubscription = async (customerInfo?: CustomerInfo) => {
+    const active = customerInfo
+      ? Object.keys(customerInfo.entitlements.active).length > 0
+      : await hasActiveRevenueCatEntitlement();
     setHasSubscription(active);
     return active;
   };

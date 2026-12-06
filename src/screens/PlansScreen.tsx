@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -14,10 +14,18 @@ import { configureRevenueCat, identifyRevenueCatUser } from '../services/revenue
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../store/AuthContext';
 
+type PlanId = 'monthly' | 'quarterly' | 'halfYearly' | 'annual';
+
+const plans: { id: PlanId; name: string; price: string; amountPaise: number; period: string; packageType: string }[] = [
+  { id: 'monthly', name: 'Monthly', price: '₹799', amountPaise: 79900, period: 'per month', packageType: 'MONTHLY' },
+  { id: 'quarterly', name: 'Quarterly', price: '₹1,999', amountPaise: 199900, period: 'every 3 months', packageType: 'THREE_MONTH' },
+  { id: 'halfYearly', name: 'Half-yearly', price: '₹3,499', amountPaise: 349900, period: 'every 6 months', packageType: 'SIX_MONTH' },
+  { id: 'annual', name: 'Annual', price: '₹5,999', amountPaise: 599900, period: 'per year', packageType: 'ANNUAL' },
+];
+
 export default function PlansScreen({ navigation }: any) {
-  const [sel, setSel] = useState<'yearly' | 'monthly'>('yearly');
-  const [yearlyPackage, setYearlyPackage] = useState<PurchasesPackage | null>(null);
-  const [monthlyPackage, setMonthlyPackage] = useState<PurchasesPackage | null>(null);
+  const [sel, setSel] = useState<PlanId>('annual');
+  const [planPackages, setPlanPackages] = useState<Partial<Record<PlanId, PurchasesPackage>>>({});
   const [loading, setLoading] = useState(true);
   const [purchasing, setPurchasing] = useState(false);
   const [billingError, setBillingError] = useState('');
@@ -34,13 +42,12 @@ export default function PlansScreen({ navigation }: any) {
   const cardText = '#24324C';
   const mutedCardText = '#596B96';
   const radioBorder = '#D8CBE2';
-  const selectedPackage = sel === 'yearly' ? yearlyPackage : monthlyPackage;
-
-  const savingsPercent = useMemo(() => {
-    if (!yearlyPackage || !monthlyPackage || monthlyPackage.product.price <= 0) return null;
-    const savings = Math.round((1 - yearlyPackage.product.price / (monthlyPackage.product.price * 12)) * 100);
-    return savings > 0 ? savings : null;
-  }, [yearlyPackage, monthlyPackage]);
+  const selectedPlan = plans.find(plan => plan.id === sel)!;
+  const revenueCatPackage = planPackages[sel];
+  const selectedPackage = revenueCatPackage?.product.currencyCode === 'INR'
+    && Math.round(revenueCatPackage.product.price * 100) === selectedPlan.amountPaise
+    ? revenueCatPackage
+    : null;
 
   useEffect(() => {
     let mounted = true;
@@ -59,13 +66,14 @@ export default function PlansScreen({ navigation }: any) {
           setBillingError('No active subscription offer is set up in RevenueCat yet.');
           return;
         }
-        const annual = current.annual ?? current.availablePackages.find(item => item.packageType === Purchases.PACKAGE_TYPE.ANNUAL) ?? null;
-        const monthly = current.monthly ?? current.availablePackages.find(item => item.packageType === Purchases.PACKAGE_TYPE.MONTHLY) ?? null;
+        const packageFor = (plan: typeof plans[number]) => current.availablePackages.find(item => String(item.packageType) === plan.packageType);
         if (mounted) {
-          setYearlyPackage(annual);
-          setMonthlyPackage(monthly);
-          if (!annual && monthly) setSel('monthly');
-          if (!annual && !monthly) setBillingError('Add monthly and annual packages to the active RevenueCat Offering.');
+          const available = Object.fromEntries(plans.flatMap(plan => {
+            const item = packageFor(plan);
+            return item ? [[plan.id, item]] : [];
+          })) as Partial<Record<PlanId, PurchasesPackage>>;
+          setPlanPackages(available);
+          if (Object.keys(available).length === 0) setBillingError('Add the four subscription packages to the active RevenueCat Offering.');
         }
       } catch (error: any) {
         if (mounted) setBillingError(error?.message ?? 'Could not load subscription plans. Please try again.');
@@ -87,7 +95,7 @@ export default function PlansScreen({ navigation }: any) {
         return;
       }
       if (auth.currentUser) {
-        const active = await refreshSubscription();
+        const active = await refreshSubscription(customerInfo);
         if (!active) Alert.alert('Subscription not active', 'Please complete a valid subscription to continue.');
       } else {
         navigation.replace('Signup');
@@ -103,7 +111,7 @@ export default function PlansScreen({ navigation }: any) {
     try {
       const customerInfo = await Purchases.restorePurchases();
       if (Object.keys(customerInfo.entitlements.active).length > 0) {
-        if (auth.currentUser) await refreshSubscription();
+        if (auth.currentUser) await refreshSubscription(customerInfo);
         else navigation.replace('Signup');
       } else Alert.alert('No subscription found', 'There is no active subscription to restore for this store account.');
     } catch (error: any) {
@@ -123,48 +131,40 @@ export default function PlansScreen({ navigation }: any) {
         </View>
 
         <Text style={[styles.title, { color: ink }]}>Care for your{ '\n' }spine, every day.</Text>
-        <View style={{ height: Math.min(150, Math.max(112, height * 0.19)) }} />
+        <View style={[styles.trialNotice, { backgroundColor: theme.dark ? '#FFFFFF18' : '#FFFFFFB8', borderColor: theme.dark ? '#FFFFFF30' : '#E9D9EF' }]}>
+          <Ionicons name="gift-outline" size={18} color={ink} />
+          <Text style={[styles.trialText, { color: ink }]}>Enjoy 7 days of free access, then choose a plan to continue.</Text>
+        </View>
+        <View style={{ height: Math.min(90, Math.max(54, height * 0.08)) }} />
 
         <View style={styles.plans}>
-          <Pressable disabled={!yearlyPackage} onPress={() => setSel('yearly')} style={[styles.planCard, styles.selectedPlanCard, sel === 'yearly' && styles.activePlanShadow, { backgroundColor: '#FFFFFF', borderColor: sel === 'yearly' ? '#E4B9EE' : '#EAE5ED', opacity: yearlyPackage ? 1 : 0.65 }]}>
-            {sel === 'yearly' && <LinearGradient pointerEvents="none" colors={['#FFFFFF', '#F3DDF7']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.activePlanGradient} />}
-            <View style={[styles.radio, { borderColor: radioBorder, backgroundColor: sel === 'yearly' ? '#F2D8F4' : 'transparent' }]}>
-              {sel === 'yearly' && <Ionicons name="checkmark" size={15} color="#153675" />}
-            </View>
-            <View style={styles.planDetails}>
-              <Text style={[styles.planName, { color: cardText }]}>Yearly</Text>
-              <Text style={[styles.planHint, { color: mutedCardText }]}>{yearlyPackage?.product.pricePerMonthString ? `About ${yearlyPackage.product.pricePerMonthString} per month` : 'Billed once per year'}</Text>
-            </View>
-            <View style={styles.priceBlock}>
-              {sel === 'yearly' && savingsPercent !== null && <View style={styles.savingBadge}><Text style={styles.savingText}>Save {savingsPercent}%</Text></View>}
-              <Text style={[styles.planPrice, { color: cardText }]}>{loading ? '…' : yearlyPackage?.product.priceString ?? '—'}</Text>
-              <Text style={[styles.pricePeriod, { color: mutedCardText }]}>per year</Text>
-            </View>
-          </Pressable>
-
-          <Pressable disabled={!monthlyPackage} onPress={() => setSel('monthly')} style={[styles.planCard, styles.selectedPlanCard, sel === 'monthly' && styles.activePlanShadow, { backgroundColor: '#FFFFFF', borderColor: sel === 'monthly' ? '#E4B9EE' : '#EAE5ED', opacity: monthlyPackage ? 1 : 0.65 }]}>
-            {sel === 'monthly' && <LinearGradient pointerEvents="none" colors={['#FFFFFF', '#F3DDF7']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.activePlanGradient} />}
-            <View style={[styles.radio, { borderColor: radioBorder, backgroundColor: sel === 'monthly' ? '#F2D8F4' : 'transparent' }]}>
-              {sel === 'monthly' && <Ionicons name="checkmark" size={15} color="#153675" />}
-            </View>
-            <View style={styles.planDetails}>
-              <Text style={[styles.planName, { color: cardText }]}>Monthly</Text>
-              <Text style={[styles.planHint, { color: mutedCardText }]}>Renews monthly</Text>
-            </View>
-            <View style={styles.priceBlock}>
-              <Text style={[styles.planPrice, { color: cardText }]}>{loading ? '…' : monthlyPackage?.product.priceString ?? '—'}</Text>
-              <Text style={[styles.pricePeriod, { color: mutedCardText }]}>per month</Text>
-            </View>
-          </Pressable>
+          {plans.map(plan => {
+            const isSelected = sel === plan.id;
+            return (
+              <Pressable key={plan.id} onPress={() => setSel(plan.id)} style={[styles.planCard, styles.selectedPlanCard, isSelected && styles.activePlanShadow, { backgroundColor: '#FFFFFF', borderColor: isSelected ? '#E4B9EE' : '#EAE5ED' }]}>
+                {isSelected && <LinearGradient pointerEvents="none" colors={['#FFFFFF', '#F3DDF7']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.activePlanGradient} />}
+                <View style={[styles.radio, { borderColor: radioBorder, backgroundColor: isSelected ? '#F2D8F4' : 'transparent' }]}>
+                  {isSelected && <Ionicons name="checkmark" size={15} color="#153675" />}
+                </View>
+                <View style={styles.planDetails}>
+                  <Text style={[styles.planName, { color: cardText }]}>{plan.name}</Text>
+                  <Text style={[styles.planHint, { color: mutedCardText }]}>7 days free, then {plan.period}</Text>
+                </View>
+                <View style={styles.priceBlock}>
+                  <Text style={[styles.planPrice, { color: cardText }]}>{loading ? '...' : plan.price}</Text>
+                  <Text style={[styles.pricePeriod, { color: mutedCardText }]}>{plan.period}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
         </View>
-
         {!!billingError && <Text style={[styles.billingMessage, { color: muted }]}>{billingError}</Text>}
         <Pressable onPress={buySelectedPlan} disabled={!selectedPackage || loading || purchasing} style={[styles.ctaWrap, { opacity: selectedPackage && !loading && !purchasing ? 1 : 0.55 }]}>
           <LinearGradient colors={theme.dark ? ['#173E84', '#123775'] : ['#173C7A', '#123675']} style={styles.cta}>
             {purchasing ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.ctaText}>Continue to checkout</Text>}
           </LinearGradient>
         </Pressable>
-        <Text style={styles.renewal}>{selectedPackage ? `Billed ${selectedPackage.product.priceString} ${sel === 'yearly' ? 'per year' : 'per month'} through Google Play.` : 'Subscription details appear here when plans are configured.'}</Text>
+        <Text style={styles.renewal}>{selectedPackage ? `7 days free, then ${selectedPlan.price} ${selectedPlan.period} through Google Play.` : `7 days free access for every user. Checkout for this plan will be enabled when its RevenueCat price is configured as ${selectedPlan.price}.`}</Text>
 
         <View style={styles.footerSpacer} />
         <View style={styles.footerLinks}>
@@ -184,7 +184,9 @@ const styles = StyleSheet.create({
   header: { height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   closeButton: { width: 27, height: 27, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 32, lineHeight: 31, fontWeight: '700', letterSpacing: -0.65, marginTop: 30 },
-  plans: { gap: 14 },
+  trialNotice: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 14, paddingHorizontal: 13, paddingVertical: 11, marginTop: 18 },
+  trialText: { flex: 1, fontSize: 12, lineHeight: 17, fontWeight: '600' },
+  plans: { gap: 11 },
   planCard: { minHeight: 76, borderRadius: 19, borderWidth: 1, paddingHorizontal: 15, flexDirection: 'row', alignItems: 'center', gap: 13, shadowColor: '#0B2F7A', shadowOpacity: 0.06, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 2, overflow: 'hidden' },
   selectedPlanCard: { minHeight: 86 },
   activePlanShadow: { shadowColor: '#4C1D95', shadowOpacity: 0.38, shadowRadius: 18, shadowOffset: { width: 0, height: 14 }, elevation: 8 },
@@ -196,8 +198,6 @@ const styles = StyleSheet.create({
   priceBlock: { minWidth: 80, alignItems: 'flex-end', paddingTop: 5 },
   planPrice: { fontSize: 19, fontWeight: '800' },
   pricePeriod: { fontSize: 10, marginTop: 3 },
-  savingBadge: { position: 'absolute', right: 0, top: -28, backgroundColor: '#F1C9F2', borderRadius: 9, paddingHorizontal: 7, paddingVertical: 3 },
-  savingText: { color: '#342246', fontSize: 9, fontWeight: '700' },
   ctaWrap: { marginHorizontal: 4, marginTop: 28, shadowColor: '#273B7C', shadowOpacity: 0.16, shadowRadius: 10, elevation: 4 },
   cta: { height: 58, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   ctaText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
