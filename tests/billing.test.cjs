@@ -690,3 +690,17 @@ test('subscription operations resolve, never reject, when the SDK fails unexpect
   }
 });
 
+test('background subscription work is never fire-and-forget without error handling', () => {
+  for (const file of ['../src/store/AuthContext.tsx', '../src/screens/PlansScreen.tsx']) {
+    const source = fs.readFileSync(require.resolve(file), 'utf8');
+    for (const call of ['refreshSubscription', 'resetRevenueCatUser', 'customerInfoForUser']) {
+      assert.ok(!new RegExp(`void ${call}\\(`).test(source), `${file}: void ${call}() has no .catch`);
+    }
+  }
+  const plans = fs.readFileSync(require.resolve('../src/screens/PlansScreen.tsx'), 'utf8');
+  for (const handler of ['runPurchase', 'restorePurchases']) {
+    const body = plans.slice(plans.indexOf(`const ${handler} = async`), plans.indexOf('};', plans.indexOf(`const ${handler} = async`) + 1500));
+    assert.match(body, /catch \(error\)/, `${handler} catches unexpected failures`);
+  }
+});
+

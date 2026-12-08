@@ -256,6 +256,10 @@ export default function PlansScreen({ navigation, route }: any) {
         case 'cancelled':
           break;
       }
+    } catch (error) {
+      // The purchase service reports failures as outcomes; this only catches the unexpected.
+      console.warn('The purchase flow failed unexpectedly:', error);
+      Alert.alert('Something went wrong', 'Please check your subscription in Profile before trying again.');
     } finally {
       setPurchasing(false);
     }
@@ -296,6 +300,9 @@ export default function PlansScreen({ navigation, route }: any) {
           Alert.alert('Restore failed', outcome.message);
           break;
       }
+    } catch (error) {
+      console.warn('Restoring purchases failed unexpectedly:', error);
+      Alert.alert('Restore failed', 'Could not restore purchases. Please try again.');
     } finally {
       setPurchasing(false);
     }

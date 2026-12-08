@@ -48,12 +48,17 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setLoading(false);
       // Every sign-out path (and a launch with no user) detaches RevenueCat from
       // the previous account, so nothing can be bought or restored onto it.
-      void resetRevenueCatUser();
+      resetRevenueCatUser().catch(error => console.warn('Could not reset RevenueCat after sign-out:', error));
       return;
     }
     setLoading(true);
     // Links RevenueCat to this Firebase UID first; no subscription if the link fails.
-    applyCustomerInfo(user.uid, await customerInfoForUser(user.uid));
+    try {
+      applyCustomerInfo(user.uid, await customerInfoForUser(user.uid));
+    } catch (error) {
+      console.warn('Could not read the subscription at sign-in:', error);
+      applyCustomerInfo(user.uid, null);
+    }
     // Google sign-in validates /auth/me in googleAuth before releasing the
     // navigator from its loading state.
     if (googleLoginInProgress.current) return;
@@ -129,7 +134,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   // changed or refunded meanwhile.
   useEffect(() => {
     const listener = onReturnToForeground(() => {
-      if (auth.currentUser) void refreshSubscription(undefined, { fresh: true });
+      if (!auth.currentUser) return;
+      refreshSubscription(undefined, { fresh: true })
+        .catch(error => console.warn('Could not refresh the subscription:', error));
     }, AppState.currentState);
     const subscription = AppState.addEventListener('change', listener);
     return () => subscription.remove();
