@@ -28,7 +28,7 @@ for (const ext of ['.ts', '.tsx']) {
 const ENTITLEMENT = 'fineurspine_fitness';
 const sdk = {
   appUserID: '$RCAnonymousID:launch',
-  customers: {},          // appUserID → { entitlement, managementURL }
+  customers: {},          // appUserID → { entitlement, subscriptions, managementURL }
   log: [],                // calls in order, with the App User ID at the time
   logInError: null,
   logInSwitchesTo: null,  // simulate an SDK that ends up on another ID
@@ -38,16 +38,31 @@ const sdk = {
     Object.assign(this, { appUserID: '$RCAnonymousID:launch', customers: {}, log: [], logInError: null, logInSwitchesTo: null, customerInfoError: null, purchase: null });
   },
 };
-const customerInfo = id => {
-  const record = sdk.customers[id] ?? {};
-  return {
-    entitlements: { active: record.entitlement ? { [record.entitlement.identifier]: record.entitlement } : {} },
-    managementURL: record.managementURL ?? null,
-  };
-};
-const entitlement = (productIdentifier, productPlanIdentifier, store, identifier = ENTITLEMENT) => ({
+// CustomerInfo as RevenueCat shapes it: entitlements.all keeps past entitlements,
+// entitlements.active only the current ones.
+const buildCustomerInfo = ({ entitlement: ent = null, subscriptions = {}, managementURL = null } = {}) => ({
+  entitlements: {
+    all: ent ? { [ent.identifier]: ent } : {},
+    active: ent && ent.isActive ? { [ent.identifier]: ent } : {},
+  },
+  subscriptionsByProductIdentifier: subscriptions,
+  managementURL,
+});
+const customerInfo = id => buildCustomerInfo(sdk.customers[id] ?? {});
+const entitlement = (productIdentifier, productPlanIdentifier, store, identifier = ENTITLEMENT, extra = {}) => ({
   identifier, productIdentifier, productPlanIdentifier, store, isActive: true, willRenew: true,
+  originalPurchaseDate: '2026-12-08T10:00:00Z', latestPurchaseDate: '2026-12-12T00:00:00Z',
   expirationDate: '2027-01-12T00:00:00Z', isSandbox: true,
+  unsubscribeDetectedAt: null, billingIssueDetectedAt: null, periodType: 'NORMAL',
+  ...extra,
+});
+const subscriptionRecord = (productIdentifier, productPlanIdentifier, extra = {}) => ({
+  productIdentifier, productPlanIdentifier, purchaseDate: '2026-12-12T00:00:00Z',
+  originalPurchaseDate: '2026-12-08T10:00:00Z', expiresDate: '2027-01-12T00:00:00Z',
+  store: 'PLAY_STORE', isSandbox: true, isActive: true, willRenew: true,
+  unsubscribeDetectedAt: null, billingIssuesDetectedAt: null, gracePeriodExpiresDate: null,
+  refundedAt: null, managementURL: 'https://play.google.com/store/account/subscriptions',
+  ...extra,
 });
 
 class FakePurchases {
@@ -113,6 +128,7 @@ console.warn = (...args) => { warnings.push(args); };
 
 globalThis.__DEV__ = false;
 const plans = require('../src/services/subscriptionPlans.ts');
+const lifecycle = require('../src/services/subscriptionStatus.ts');
 const rc = require('../src/services/revenueCat.ts');
 const billing = require('../src/api/billing.ts');
 
@@ -351,3 +367,103 @@ test('background sync retries once, and only for the same account', async () => 
   assert.equal(switched.status, 'retry_later');
   assert.equal(calls, 1);
 });
+
+// ---- Subscription lifecycle (derived from CustomerInfo; simulated data) -------
+
+const NOW = Date.parse('2026-12-29T00:00:00Z'); // 14 days before 2027-01-12
+const DAY = 86_400_000;
+const playMonthly = extra => entitlement('fineurspine_premium', 'monthly', 'PLAY_STORE', ENTITLEMENT, extra);
+
+test('never subscribed: none', () => {
+  const status = lifecycle.subscriptionStatus(buildCustomerInfo());
+  assert.equal(status.state, 'none');
+  assert.equal(status.entitled, false);
+  assert.equal(lifecycle.subscriptionStatus(null).state, 'none');
+});
+
+test('active and renewing: next renewal date, start date, days left', () => {
+  const status = lifecycle.subscriptionStatus(buildCustomerInfo({ entitlement: playMonthly() }), NOW);
+  assert.equal(status.state, 'active');
+  assert.equal(status.entitled, true);
+  assert.equal(status.renewsAt, '2027-01-12T00:00:00Z');
+  assert.equal(status.startedAt, '2026-12-08T10:00:00Z');
+  assert.equal(status.willRenew, true);
+  assert.equal(status.msRemaining, 14 * DAY);
+});
+
+test('auto-renewal cancelled: still entitled until the period ends, not expired', () => {
+  const ent = playMonthly({ willRenew: false, unsubscribeDetectedAt: '2026-12-20T00:00:00Z' });
+  const status = lifecycle.subscriptionStatus(buildCustomerInfo({ entitlement: ent }), NOW);
+  assert.equal(status.state, 'cancelled');
+  assert.equal(status.entitled, true);
+  assert.equal(status.accessUntil, '2027-01-12T00:00:00Z');
+  assert.equal(status.renewsAt, null);
+});
+
+test('expired: uses entitlements.all to tell it apart from never subscribed', () => {
+  const ent = playMonthly({ isActive: false, willRenew: false, expirationDate: '2026-12-20T00:00:00Z', unsubscribeDetectedAt: '2026-12-10T00:00:00Z' });
+  const status = lifecycle.subscriptionStatus(buildCustomerInfo({ entitlement: ent }), NOW);
+  assert.equal(status.state, 'expired');
+  assert.equal(status.entitled, false);
+  assert.equal(status.endedAt, '2026-12-20T00:00:00Z');
+});
+
+test('billing problem in a grace period: still entitled, access until the grace end', () => {
+  const ent = playMonthly({ billingIssueDetectedAt: '2027-01-12T00:05:00Z' });
+  const subs = { 'fineurspine_premium': subscriptionRecord('fineurspine_premium', 'monthly', { billingIssuesDetectedAt: '2027-01-12T00:05:00Z', gracePeriodExpiresDate: '2027-01-19T00:00:00Z' }) };
+  const status = lifecycle.subscriptionStatus(buildCustomerInfo({ entitlement: ent, subscriptions: subs }), Date.parse('2027-01-13T00:00:00Z'));
+  assert.equal(status.state, 'billing_issue');
+  assert.equal(status.entitled, true);
+  assert.equal(status.accessUntil, '2027-01-19T00:00:00Z');
+  assert.equal(status.msRemaining, 6 * DAY);
+});
+
+test('billing problem on account hold: not entitled, but not "expired" while the store retries', () => {
+  const ent = playMonthly({ isActive: false, expirationDate: '2027-01-12T00:00:00Z', billingIssueDetectedAt: '2027-01-12T00:05:00Z' });
+  const status = lifecycle.subscriptionStatus(buildCustomerInfo({ entitlement: ent }), Date.parse('2027-01-25T00:00:00Z'));
+  assert.equal(status.state, 'billing_issue');
+  assert.equal(status.entitled, false);
+});
+
+test('a billing problem that ended in cancellation is expired', () => {
+  const ent = playMonthly({ isActive: false, willRenew: false, unsubscribeDetectedAt: '2027-02-12T00:00:00Z', billingIssueDetectedAt: '2027-01-12T00:05:00Z' });
+  assert.equal(lifecycle.subscriptionStatus(buildCustomerInfo({ entitlement: ent }), NOW).state, 'expired');
+});
+
+test('refunded only when RevenueCat reports refundedAt; a revoked entitlement without it is expired', () => {
+  const ended = playMonthly({ isActive: false, willRenew: false, expirationDate: '2026-12-15T00:00:00Z' });
+  const refundedSubs = { 'fineurspine_premium:monthly': subscriptionRecord('fineurspine_premium:monthly', 'monthly', { isActive: false, refundedAt: '2026-12-15T00:00:00Z' }) };
+  const refunded = lifecycle.subscriptionStatus(buildCustomerInfo({ entitlement: ended, subscriptions: refundedSubs }), NOW);
+  assert.equal(refunded.state, 'refunded');
+  assert.equal(refunded.refundedAt, '2026-12-15T00:00:00Z');
+  const revoked = lifecycle.subscriptionStatus(buildCustomerInfo({ entitlement: ended, subscriptions: { 'fineurspine_premium': subscriptionRecord('fineurspine_premium', 'monthly', { isActive: false }) } }), NOW);
+  assert.equal(revoked.state, 'expired');
+});
+
+test('a refund on another base plan is not attributed to this one', () => {
+  const ended = playMonthly({ isActive: false, willRenew: false, expirationDate: '2026-12-15T00:00:00Z' });
+  const otherPlan = { 'fineurspine_premium:annual': subscriptionRecord('fineurspine_premium:annual', 'annual', { refundedAt: '2026-11-01T00:00:00Z' }) };
+  assert.equal(lifecycle.subscriptionStatus(buildCustomerInfo({ entitlement: ended, subscriptions: otherPlan }), NOW).state, 'expired');
+});
+
+test('access granted in RevenueCat (promotional) is active, never "cancelled"', () => {
+  const grant = entitlement('rc_promo_fineurspine_fitness_monthly', null, 'PROMOTIONAL', ENTITLEMENT, { willRenew: false });
+  const status = lifecycle.subscriptionStatus(buildCustomerInfo({ entitlement: grant }), NOW);
+  assert.equal(status.state, 'active');
+  assert.equal(status.renewsAt, null);
+  assert.equal(status.accessUntil, '2027-01-12T00:00:00Z');
+});
+
+test('another entitlement never counts as a SpineFit subscription', () => {
+  const other = entitlement('monthly', null, 'TEST_STORE', 'some_other_entitlement');
+  assert.equal(lifecycle.subscriptionStatus(buildCustomerInfo({ entitlement: other }), NOW).state, 'none');
+});
+
+test('Test Store subscription: one product ID, management URL may be missing', () => {
+  const ent = entitlement('quarterly_subscription_1', null, 'TEST_STORE');
+  const status = lifecycle.subscriptionStatus(buildCustomerInfo({ entitlement: ent }), NOW);
+  assert.equal(status.state, 'active');
+  assert.equal(status.store, 'TEST_STORE');
+  assert.equal(status.managementURL, null);
+});
+
