@@ -6,8 +6,13 @@ let configured = false;
 let linkedAppUserId: string | null = null;
 let pendingLogin: { userId: string; promise: Promise<void> } | null = null;
 
+/** Development builds and Expo Go use the RevenueCat Test Store; release builds use Google Play. */
+export function usingTestStore() {
+  return __DEV__;
+}
+
 export function configureRevenueCat() {
-  const apiKey = __DEV__
+  const apiKey = usingTestStore()
     ? REVENUECAT_TEST_STORE_KEY
     : Platform.OS === 'android'
       ? REVENUECAT_GOOGLE_PLAY_KEY

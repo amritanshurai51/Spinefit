@@ -10,22 +10,10 @@ import { spineIconXml, spineLikeXml } from '../assets/svgMarkup';
 import { legalDocuments } from '../assets/legalDocuments';
 import { LegalDocumentModal } from '../components/LegalDocumentModal';
 import { auth } from '../api/firebase';
-import { configureRevenueCat, identifyRevenueCatUser } from '../services/revenueCat';
+import { configureRevenueCat, identifyRevenueCatUser, usingTestStore } from '../services/revenueCat';
+import { PLANS, PlanId, billingPeriodLabel, packagesByPlan } from '../services/subscriptionPlans';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../store/AuthContext';
-
-type PlanId = 'monthly' | 'quarterly' | 'halfYearly' | 'annual';
-
-const plans: { id: PlanId; name: string; price: string; amountPaise: number; period: string; packageType: string }[] = [
-  { id: 'monthly', name: 'Monthly', price: '₹799', amountPaise: 79900, period: 'per month', packageType: 'MONTHLY' },
-  { id: 'quarterly', name: 'Quarterly', price: '₹1,999', amountPaise: 199900, period: 'every 3 months', packageType: 'THREE_MONTH' },
-  { id: 'halfYearly', name: 'Half-yearly', price: '₹3,499', amountPaise: 349900, period: 'every 6 months', packageType: 'SIX_MONTH' },
-  { id: 'annual', name: 'Annual', price: '₹5,999', amountPaise: 599900, period: 'per year', packageType: 'ANNUAL' },
-];
-
-// Development builds and Expo Go use the RevenueCat Test Store (see services/revenueCat.ts),
-// whose products are not priced in INR, so the exact-INR check applies to release builds only.
-const USING_TEST_STORE = __DEV__;
 
 export default function PlansScreen({ navigation, route }: any) {
   // Profile → Subscription opens this screen for a signed-in user who is already in the app.
@@ -49,12 +37,9 @@ export default function PlansScreen({ navigation, route }: any) {
   const cardText = '#24324C';
   const mutedCardText = '#596B96';
   const radioBorder = '#D8CBE2';
-  const selectedPlan = plans.find(plan => plan.id === sel)!;
-  const revenueCatPackage = planPackages[sel];
-  const selectedPackage = revenueCatPackage && (USING_TEST_STORE || (revenueCatPackage.product.currencyCode === 'INR'
-    && Math.round(revenueCatPackage.product.price * 100) === selectedPlan.amountPaise))
-    ? revenueCatPackage
-    : null;
+  // Price, currency and billing period always come from the store product RevenueCat returns.
+  const selectedPackage = planPackages[sel] ?? null;
+  const selectedPeriod = billingPeriodLabel(selectedPackage?.product.subscriptionPeriod);
 
   useEffect(() => {
     let mounted = true;
@@ -73,12 +58,8 @@ export default function PlansScreen({ navigation, route }: any) {
           setBillingError('No active subscription offer is set up in RevenueCat yet.');
           return;
         }
-        const packageFor = (plan: typeof plans[number]) => current.availablePackages.find(item => String(item.packageType) === plan.packageType);
         if (mounted) {
-          const available = Object.fromEntries(plans.flatMap(plan => {
-            const item = packageFor(plan);
-            return item ? [[plan.id, item]] : [];
-          })) as Partial<Record<PlanId, PurchasesPackage>>;
+          const available = packagesByPlan(current.availablePackages);
           setPlanPackages(available);
           if (Object.keys(available).length === 0) setBillingError('Add the four subscription packages to the active RevenueCat Offering.');
         }
@@ -148,8 +129,10 @@ export default function PlansScreen({ navigation, route }: any) {
         <View style={{ height: Math.min(90, Math.max(54, height * 0.08)) }} />
 
         <View style={styles.plans}>
-          {plans.map(plan => {
+          {PLANS.map(plan => {
             const isSelected = sel === plan.id;
+            const product = planPackages[plan.id]?.product;
+            const period = billingPeriodLabel(product?.subscriptionPeriod);
             return (
               <Pressable key={plan.id} onPress={() => setSel(plan.id)} style={[styles.planCard, styles.selectedPlanCard, isSelected && styles.activePlanShadow, { backgroundColor: '#FFFFFF', borderColor: isSelected ? '#E4B9EE' : '#EAE5ED' }]}>
                 {isSelected && <LinearGradient pointerEvents="none" colors={['#FFFFFF', '#F3DDF7']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.activePlanGradient} />}
@@ -158,11 +141,13 @@ export default function PlansScreen({ navigation, route }: any) {
                 </View>
                 <View style={styles.planDetails}>
                   <Text style={[styles.planName, { color: cardText }]}>{plan.name}</Text>
-                  <Text style={[styles.planHint, { color: mutedCardText }]}>Billed {plan.period}</Text>
+                  <Text style={[styles.planHint, { color: mutedCardText }]}>
+                    {product ? `Billed ${period ?? 'per period'} · ${product.currencyCode}` : loading ? ' ' : 'Not available right now'}
+                  </Text>
                 </View>
                 <View style={styles.priceBlock}>
-                  <Text style={[styles.planPrice, { color: cardText }]}>{loading ? '...' : plan.price}</Text>
-                  <Text style={[styles.pricePeriod, { color: mutedCardText }]}>{plan.period}</Text>
+                  <Text style={[styles.planPrice, { color: cardText }]}>{loading ? '...' : product ? product.priceString : '—'}</Text>
+                  <Text style={[styles.pricePeriod, { color: mutedCardText }]}>{period ?? ''}</Text>
                 </View>
               </Pressable>
             );
@@ -174,11 +159,11 @@ export default function PlansScreen({ navigation, route }: any) {
             {purchasing ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.ctaText}>Continue to checkout</Text>}
           </LinearGradient>
         </Pressable>
-        <Text style={styles.renewal}>{USING_TEST_STORE
-          ? selectedPackage
-            ? `RevenueCat Test Store: ${selectedPackage.product.priceString} ${selectedPlan.period}. No real payment is taken.`
-            : 'This plan is not in the RevenueCat Test Store offering yet.'
-          : selectedPackage ? `${selectedPlan.price} ${selectedPlan.period} through Google Play. Renews automatically until cancelled.` : `Checkout for this plan will be enabled when its RevenueCat price is configured as ${selectedPlan.price}.`}</Text>
+        <Text style={styles.renewal}>{selectedPackage
+          ? usingTestStore()
+            ? `RevenueCat Test Store: ${selectedPackage.product.priceString} ${selectedPeriod ?? ''}. No real payment is taken.`
+            : `${selectedPackage.product.priceString} ${selectedPeriod ?? ''} through Google Play. Renews automatically until cancelled.`
+          : loading ? ' ' : 'This plan is not available right now.'}</Text>
 
         <View style={styles.footerSpacer} />
         <View style={styles.footerLinks}>
