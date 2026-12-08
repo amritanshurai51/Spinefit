@@ -103,6 +103,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     await signOut(auth);
   };
   const updateName = async (name: string) => setProfile(await Api.setName(name));
+  // Re-reads /auth/me, e.g. after a subscription sync. Keeps the old profile on errors.
+  const refreshProfile = async () => {
+    try { setProfile(await Api.me()); } catch {}
+  };
 
   const refreshSubscription = async (customerInfo?: CustomerInfo) => {
     const user = auth.currentUser;
@@ -141,6 +145,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       logout,
       logoutToLogin,
       refreshSubscription,
+      refreshProfile,
       updateName,
       deleteAccount,
     }}>

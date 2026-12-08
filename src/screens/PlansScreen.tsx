@@ -10,6 +10,7 @@ import { spineIconXml, spineLikeXml } from '../assets/svgMarkup';
 import { legalDocuments } from '../assets/legalDocuments';
 import { LegalDocumentModal } from '../components/LegalDocumentModal';
 import { auth } from '../api/firebase';
+import { SyncReason, syncSubscriptionInBackground } from '../api/billing';
 import {
   activeEntitlement,
   canSwitchInPlace,
@@ -47,7 +48,7 @@ export default function PlansScreen({ navigation, route }: any) {
   const [legalDocument, setLegalDocument] = useState<'termsOfService' | 'privacyPolicy' | null>(null);
   const { height } = useWindowDimensions();
   const { theme } = useTheme();
-  const { user: signedInUser, logoutToLogin, refreshSubscription } = useAuth();
+  const { user: signedInUser, logoutToLogin, refreshSubscription, refreshProfile } = useAuth();
   const close = () => {
     if (openedFromProfile) navigation.goBack();
     else if (auth.currentUser) void logoutToLogin();
@@ -140,6 +141,14 @@ export default function PlansScreen({ navigation, route }: any) {
     onPress: () => { if (openedFromProfile) navigation.goBack(); },
   }]);
 
+  // Tells the backend right away (it also hears from RevenueCat's webhook). The
+  // deployed backend has no sync route yet, which is ignored.
+  const syncWithBackend = (reason: SyncReason) => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    void syncSubscriptionInBackground(reason, () => auth.currentUser?.uid === uid, () => { void refreshProfile(); });
+  };
+
   const showCustomer = (info: CustomerInfo) => {
     setCustomer(info);
     return refreshSubscription(info);
@@ -198,6 +207,7 @@ export default function PlansScreen({ navigation, route }: any) {
       switch (outcome.status) {
         case 'success':
           await showCustomer(outcome.customerInfo);
+          syncWithBackend('purchase');
           done(
             confirmedSwitch ? 'Plan changed' : 'Subscription active',
             confirmedSwitch ? `You are now on the ${selectedName} plan.` : 'Thank you. Your SpineFit subscription is now active.',
@@ -258,6 +268,7 @@ export default function PlansScreen({ navigation, route }: any) {
       switch (outcome.status) {
         case 'restored':
           await showCustomer(outcome.customerInfo);
+          syncWithBackend('restore');
           done('Purchase restored', 'Your SpineFit subscription is active.');
           break;
         case 'nothing_to_restore':

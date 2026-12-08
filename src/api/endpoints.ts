@@ -1,6 +1,31 @@
 import { api } from './client';
 
-export type Profile = { uid: string; name: string | null; email: string | null; is_admin: boolean };
+// Access and trial fields come from the backend on work/dashboard-backend
+// (FRONTEND_AUTH_BILLING.md, section 3). The deployed backend does not send
+// them yet, so they are optional. The trial is managed by the backend only.
+export type Access = {
+  enforced: boolean;
+  has_access: boolean;
+  entitled: boolean;
+  source: 'admin' | 'subscription' | 'trial' | null;
+  subscription_access_until: string | null;
+  subscription_environment: 'production' | 'sandbox' | null;
+  checked_at: string;
+  offline_access_until: string | null;
+};
+export type Profile = {
+  uid: string;
+  name: string | null;
+  email: string | null;
+  is_admin: boolean;
+  email_verified?: boolean;
+  trial_eligible?: boolean;
+  trial_started_at?: string | null;
+  trial_ends_at?: string | null;
+  trial_active?: boolean;
+  trial_days_remaining?: number;
+  access?: Access;
+};
 export type HomeVideo = {
   video_id: string;
   title: string;
