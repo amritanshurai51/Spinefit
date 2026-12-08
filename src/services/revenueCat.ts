@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
-import Purchases, { CustomerInfo, PurchasesPackage } from 'react-native-purchases';
-import { REVENUECAT_GOOGLE_PLAY_KEY, REVENUECAT_TEST_STORE_KEY } from '../config';
+import Purchases, { CustomerInfo, PurchasesEntitlementInfo, PurchasesPackage } from 'react-native-purchases';
+import { REVENUECAT_ENTITLEMENT_ID, REVENUECAT_GOOGLE_PLAY_KEY, REVENUECAT_TEST_STORE_KEY } from '../config';
 
 let configured = false;
 
@@ -73,8 +73,13 @@ export function resetRevenueCatUser(): Promise<void> {
   });
 }
 
+/** The active fineurspine_fitness entitlement, or null. Other entitlements never count. */
+export function activeEntitlement(customerInfo: CustomerInfo): PurchasesEntitlementInfo | null {
+  return customerInfo.entitlements.active[REVENUECAT_ENTITLEMENT_ID] ?? null;
+}
+
 export function hasEntitlement(customerInfo: CustomerInfo) {
-  return Object.keys(customerInfo.entitlements.active).length > 0;
+  return activeEntitlement(customerInfo) !== null;
 }
 
 /** The signed-in account's RevenueCat customer, or null if it could not be linked or read. */

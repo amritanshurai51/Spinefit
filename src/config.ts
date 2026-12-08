@@ -9,6 +9,8 @@ export const ENFORCE_SUBSCRIPTION = false;
 // RevenueCat public SDK keys are safe to include in the client app.
 // Never use the Test Store key in a release build.
 export const REVENUECAT_TEST_STORE_KEY = 'test_kLhpFKTniMvhjLIuOlpzPJmPGKh';
+// The RevenueCat entitlement every subscription plan unlocks.
+export const REVENUECAT_ENTITLEMENT_ID = 'fineurspine_fitness';
 export const REVENUECAT_GOOGLE_PLAY_KEY = 'goog_jtdtrVgMPjVmZoEUYUlBVgPgLpo';
 
 export const firebaseConfig = {
