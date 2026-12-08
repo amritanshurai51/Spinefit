@@ -35,8 +35,9 @@ const sdk = {
   logInSwitchesTo: null,  // simulate an SDK that ends up on another ID
   customerInfoError: null,
   purchase: null,         // (pkg, changeInfo) → Promise<entitlement | null>, or throws
+  escapedRejections: [],  // rejections the SDK starts without awaiting: unhandled in the app
   reset() {
-    Object.assign(this, { appUserID: '$RCAnonymousID:launch', customers: {}, cache: {}, log: [], logInError: null, logInSwitchesTo: null, customerInfoError: null, purchase: null });
+    Object.assign(this, { appUserID: '$RCAnonymousID:launch', customers: {}, cache: {}, log: [], logInError: null, logInSwitchesTo: null, customerInfoError: null, purchase: null, escapedRejections: [] });
   },
 };
 // CustomerInfo as RevenueCat shapes it: entitlements.all keeps past entitlements,
@@ -88,12 +89,22 @@ class FakePurchases {
   }
   static async getCustomerInfo() {
     if (sdk.customerInfoError) throw sdk.customerInfoError;
-    // Served from the cache when present, as the real SDK does for a few minutes.
+    // Preview API Mode (purchases-js) has no CustomerInfo cache: every read asks RevenueCat.
+    if (previewMode()) return customerInfo(sdk.appUserID);
+    // Native SDK: served from the cache when present, for a few minutes.
     sdk.cache[sdk.appUserID] ??= customerInfo(sdk.appUserID);
     return sdk.cache[sdk.appUserID];
   }
   static async invalidateCustomerInfoCache() {
     sdk.log.push(['invalidateCustomerInfoCache', sdk.appUserID]);
+    if (previewMode()) {
+      // react-native-purchases 10.16, purchases.js: `RNPurchases.invalidateCustomerInfoCache();`
+      // without await. In Preview API Mode that is the browser module's async method, which
+      // throws methodNotSupportedOnWeb. The caller's promise resolves; the rejection escapes.
+      (async () => { throw new Error('invalidateCustomerInfoCache is not supported on web platform.'); })()
+        .catch(error => sdk.escapedRejections.push(error));
+      return;
+    }
     delete sdk.cache[sdk.appUserID];
   }
   static async purchasePackage(pkg, upgradeInfo, changeInfo) {
@@ -112,6 +123,9 @@ class FakePurchases {
 }
 
 const platform = { OS: 'android' };
+// A native build has NativeModules.RNPurchases; Expo Go does not (Preview API Mode).
+const nativeModules = { RNPurchases: {} };
+const previewMode = () => platform.OS === 'web' || !nativeModules.RNPurchases;
 const apiCalls = [];
 let apiResponder = async () => ({});
 class FakeApiError extends Error {
@@ -123,7 +137,7 @@ class FakeApiError extends Error {
   }
 }
 const fakes = {
-  'react-native': { Platform: platform },
+  'react-native': { Platform: platform, NativeModules: nativeModules },
   'react-native-purchases': { __esModule: true, default: FakePurchases },
   './client': { api: async (...args) => { apiCalls.push(args); return apiResponder(...args); }, ApiError: FakeApiError },
 };
@@ -166,6 +180,7 @@ test.beforeEach(() => {
   apiCalls.length = 0;
   globalThis.__DEV__ = false;
   platform.OS = 'android';
+  nativeModules.RNPurchases = {};
 });
 
 // ---- Plans and prices --------------------------------------------------------
@@ -600,5 +615,78 @@ test('the management button says it also cancels, for own-plan and store-managed
   assert.match(screen, /manage: 'Manage or cancel subscription'/);
   assert.match(screen, /manage_elsewhere: 'Manage or cancel subscription'/);
   assert.ok(!/'Manage subscription'[,\]]/.test(screen.replace("Alert.alert('Manage subscription'", '')), 'no button keeps the old label');
+});
+
+// ---- Expo Go (RevenueCat Preview API Mode) vs native builds -------------------
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const expoGo = () => { delete nativeModules.RNPurchases; globalThis.__DEV__ = true; };
+
+test('reproduces the Expo Go error: the caller sees success, the rejection escapes', async () => {
+  expoGo();
+  await assert.doesNotReject(FakePurchases.invalidateCustomerInfoCache(), 'a try/catch around it catches nothing');
+  await tick();
+  assert.equal(sdk.escapedRejections.length, 1);
+  assert.equal(sdk.escapedRejections[0].message, 'invalidateCustomerInfoCache is not supported on web platform.');
+});
+
+test('Expo Go: fresh reads skip the unsupported call and leak no rejection', async () => {
+  expoGo();
+  sdk.customers['uid-A'] = { entitlement: entitlement('quarterly_subscription_1', null, 'TEST_STORE') };
+  const first = await rc.customerInfoForUser('uid-A', { fresh: true });
+  assert.equal(lifecycle.subscriptionStatus(first, NOW).state, 'active');
+  // Expires on RevenueCat's side; Preview API Mode has no cache, so the next read sees it.
+  sdk.customers['uid-A'] = { entitlement: entitlement('quarterly_subscription_1', null, 'TEST_STORE', ENTITLEMENT, { isActive: false, willRenew: false, expirationDate: '2026-12-28T00:00:00Z' }) };
+  const second = await rc.customerInfoForUser('uid-A', { fresh: true });
+  assert.equal(lifecycle.subscriptionStatus(second, NOW).state, 'expired');
+  await tick();
+  assert.ok(!sdk.log.some(([name]) => name === 'invalidateCustomerInfoCache'));
+  assert.deepEqual(sdk.escapedRejections, []);
+});
+
+test('Expo Go: the check before a purchase also skips it', async () => {
+  expoGo();
+  sdk.purchase = grants(entitlement('monthly_subscription_1', null, 'TEST_STORE'));
+  assert.equal((await rc.purchaseForUser('uid-A', testStore.monthly)).status, 'success');
+  await tick();
+  assert.ok(!sdk.log.some(([name]) => name === 'invalidateCustomerInfoCache'));
+  assert.deepEqual(sdk.escapedRejections, []);
+});
+
+test('native builds still clear the cache before fresh reads and purchases', async () => {
+  sdk.customers['uid-A'] = { entitlement: playMonthly() };
+  await rc.customerInfoForUser('uid-A', { fresh: true });
+  sdk.purchase = grants(playMonthly());
+  await rc.purchaseForUser('uid-A', play.annual);
+  const clears = sdk.log.filter(([name]) => name === 'invalidateCustomerInfoCache');
+  assert.equal(clears.length, 2);
+  assert.deepEqual(sdk.escapedRejections, []);
+});
+
+test('mode detection: Expo Go is Preview API Mode and always the Test Store; native release is Google Play', () => {
+  globalThis.__DEV__ = false;
+  assert.equal(rc.usingPreviewApiMode(), false);
+  assert.equal(rc.usingTestStore(), false, 'native release build → Google Play');
+  globalThis.__DEV__ = true;
+  assert.equal(rc.usingTestStore(), true, 'native development build → Test Store, but still native');
+  assert.equal(rc.usingPreviewApiMode(), false);
+  delete nativeModules.RNPurchases;
+  globalThis.__DEV__ = false;
+  assert.equal(rc.usingPreviewApiMode(), true);
+  assert.equal(rc.usingTestStore(), true, 'Preview API Mode only works with the Test Store key');
+  assert.equal(rc.canSwitchInPlace(playMonthly()), false, 'no Google Play replacement in Preview API Mode');
+});
+
+test('subscription operations resolve, never reject, when the SDK fails unexpectedly', async () => {
+  const original = FakePurchases.getAppUserID;
+  FakePurchases.getAppUserID = async () => { throw new Error('bridge failure'); };
+  try {
+    assert.equal(await rc.customerInfoForUser('uid-A', { fresh: true }), null);
+    assert.deepEqual(await rc.purchaseForUser('uid-A', play.monthly), { status: 'not_linked' });
+    assert.deepEqual(await rc.restoreForUser('uid-A'), { status: 'not_linked' });
+    await assert.doesNotReject(rc.resetRevenueCatUser());
+  } finally {
+    FakePurchases.getAppUserID = original;
+  }
 });
 

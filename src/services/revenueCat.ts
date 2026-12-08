@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 import Purchases, { CustomerInfo, PurchasesEntitlementInfo, PurchasesPackage, StoreProductChangeInfo } from 'react-native-purchases';
 import { REVENUECAT_ENTITLEMENT_ID, REVENUECAT_GOOGLE_PLAY_KEY, REVENUECAT_TEST_STORE_KEY } from '../config';
 import { entitlementMatchesProduct, subscriptionProductId } from './subscriptionPlans';
@@ -14,9 +14,25 @@ function serial<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** Development builds and Expo Go use the RevenueCat Test Store; release builds use Google Play. */
+/**
+ * Expo Go (and web) have no RevenueCat native module, so react-native-purchases
+ * runs its JavaScript Preview API Mode instead. That mode only works with the
+ * Test Store, keeps no CustomerInfo cache (every read asks RevenueCat), and does
+ * not support some native methods, such as invalidateCustomerInfoCache and
+ * syncPurchases. This is the same check the SDK makes. Native Google Play and
+ * Apple builds, including development builds, have the native module.
+ */
+export function usingPreviewApiMode() {
+  return Platform.OS === 'web' || !NativeModules.RNPurchases;
+}
+
+/**
+ * Development builds and Expo Go use the RevenueCat Test Store; release builds use
+ * Google Play. Preview API Mode always needs the Test Store key, even in a
+ * production-mode bundle.
+ */
 export function usingTestStore() {
-  return __DEV__;
+  return __DEV__ || usingPreviewApiMode();
 }
 
 export function configureRevenueCat() {
@@ -28,7 +44,12 @@ export function configureRevenueCat() {
 
   if (!apiKey) return false;
   if (!configured) {
-    Purchases.configure({ apiKey });
+    try {
+      Purchases.configure({ apiKey });
+    } catch (error) {
+      console.warn('Could not set up RevenueCat:', error);
+      return false;
+    }
     configured = true;
   }
   return true;
@@ -83,8 +104,17 @@ export function hasEntitlement(customerInfo: CustomerInfo) {
   return activeEntitlement(customerInfo) !== null;
 }
 
-/** Drops the SDK's cached CustomerInfo, so the next read asks RevenueCat. */
+/**
+ * Makes the next getCustomerInfo() ask RevenueCat instead of the SDK's cache.
+ *
+ * Native builds: clear the cache. Preview API Mode (Expo Go): skip it. That mode
+ * has no CustomerInfo cache, so the next read is already fresh, and it does not
+ * support invalidateCustomerInfoCache. In react-native-purchases 10.16 the call
+ * would also start the unsupported method without awaiting it, so its rejection
+ * escapes as an unhandled promise rejection that no try/catch here can catch.
+ */
 async function invalidateCache() {
+  if (usingPreviewApiMode()) return;
   try {
     await Purchases.invalidateCustomerInfoCache();
   } catch (error) {
