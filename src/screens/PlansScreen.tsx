@@ -10,7 +10,7 @@ import { spineIconXml, spineLikeXml } from '../assets/svgMarkup';
 import { legalDocuments } from '../assets/legalDocuments';
 import { LegalDocumentModal } from '../components/LegalDocumentModal';
 import { auth } from '../api/firebase';
-import { configureRevenueCat, identifyRevenueCatUser, usingTestStore } from '../services/revenueCat';
+import { configureRevenueCat, linkRevenueCatUser, purchaseForUser, restoreForUser, usingTestStore } from '../services/revenueCat';
 import { PLANS, PlanId, billingPeriodLabel, packagesByPlan } from '../services/subscriptionPlans';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../store/AuthContext';
@@ -26,7 +26,7 @@ export default function PlansScreen({ navigation, route }: any) {
   const [legalDocument, setLegalDocument] = useState<'termsOfService' | 'privacyPolicy' | null>(null);
   const { height } = useWindowDimensions();
   const { theme } = useTheme();
-  const { logoutToLogin, refreshSubscription } = useAuth();
+  const { user: signedInUser, logoutToLogin, refreshSubscription } = useAuth();
   const close = () => {
     if (openedFromProfile) navigation.goBack();
     else if (auth.currentUser) void logoutToLogin();
@@ -51,7 +51,7 @@ export default function PlansScreen({ navigation, route }: any) {
           setBillingError('Subscriptions are not configured for this platform yet.');
           return;
         }
-        if (auth.currentUser) await identifyRevenueCatUser(auth.currentUser.uid);
+        if (auth.currentUser) await linkRevenueCatUser(auth.currentUser.uid);
         const offerings = await Purchases.getOfferings();
         const current = offerings.current;
         if (!current) {
@@ -73,40 +73,79 @@ export default function PlansScreen({ navigation, route }: any) {
     return () => { mounted = false; };
   }, []);
 
+  // Purchases and restores belong to a Firebase account, so a signed-out visitor
+  // (Welcome → Plans) is sent to sign in first.
+  const askToSignIn = (action: string) => Alert.alert(
+    'Sign in first',
+    `Please sign in or create an account to ${action}. Your subscription is linked to your SpineFit account.`,
+    [{ text: 'Not now', style: 'cancel' }, { text: 'Sign in', onPress: () => navigation.navigate('Login') }],
+  );
+  const notLinked = () => Alert.alert(
+    'Could not connect your account',
+    'We could not link your SpineFit account to the store. Check your connection and try again. You have not been charged.',
+  );
+  const done = (title: string, message: string) => Alert.alert(title, message, [{
+    text: 'OK',
+    onPress: () => { if (openedFromProfile) navigation.goBack(); },
+  }]);
+
   const buySelectedPlan = async () => {
     if (!selectedPackage || purchasing) return;
+    const user = auth.currentUser;
+    if (!user) return askToSignIn('subscribe');
     setPurchasing(true);
     try {
-      const { customerInfo } = await Purchases.purchasePackage(selectedPackage);
-      if (Object.keys(customerInfo.entitlements.active).length === 0) {
-        Alert.alert('Purchase completed', 'The purchase completed, but no active entitlement is configured in RevenueCat. Please contact support.');
-        return;
+      const outcome = await purchaseForUser(user.uid, selectedPackage);
+      switch (outcome.status) {
+        case 'success':
+          await refreshSubscription(outcome.customerInfo);
+          done('Subscription active', 'Thank you. Your SpineFit subscription is now active.');
+          break;
+        case 'not_entitled':
+          Alert.alert('Payment received', 'Your payment went through, but the subscription is not active yet. Tap Restore purchase in a few minutes, or contact support if it stays inactive.');
+          break;
+        case 'pending':
+          Alert.alert('Payment pending', 'Your subscription will start as soon as Google Play confirms the payment.');
+          break;
+        case 'not_linked':
+          notLinked();
+          break;
+        case 'failed':
+          Alert.alert('Purchase failed', outcome.message);
+          break;
+        case 'cancelled':
+          break;
       }
-      if (auth.currentUser) {
-        const active = await refreshSubscription(customerInfo);
-        if (!active) Alert.alert('Subscription not active', 'Please complete a valid subscription to continue.');
-        else if (openedFromProfile) Alert.alert('Subscription active', 'Thank you. Your SpineFit subscription is now active.', [{ text: 'OK', onPress: () => navigation.goBack() }]);
-      } else {
-        navigation.replace('Signup');
-      }
-    } catch (error: any) {
-      if (!error?.userCancelled) Alert.alert('Purchase failed', error?.message ?? 'Please try again.');
     } finally {
       setPurchasing(false);
     }
   };
 
   const restorePurchases = async () => {
+    if (purchasing) return;
+    const user = auth.currentUser;
+    if (!user) return askToSignIn('restore a purchase');
+    setPurchasing(true);
     try {
-      const customerInfo = await Purchases.restorePurchases();
-      if (Object.keys(customerInfo.entitlements.active).length > 0) {
-        if (auth.currentUser) {
-          await refreshSubscription(customerInfo);
-          if (openedFromProfile) Alert.alert('Purchase restored', 'Your SpineFit subscription is active.', [{ text: 'OK', onPress: () => navigation.goBack() }]);
-        } else navigation.replace('Signup');
-      } else Alert.alert('No subscription found', 'There is no active subscription to restore for this store account.');
-    } catch (error: any) {
-      Alert.alert('Restore failed', error?.message ?? 'Could not restore purchases. Please try again.');
+      const outcome = await restoreForUser(user.uid);
+      switch (outcome.status) {
+        case 'restored':
+          await refreshSubscription(outcome.customerInfo);
+          done('Purchase restored', 'Your SpineFit subscription is active.');
+          break;
+        case 'nothing_to_restore':
+          await refreshSubscription(outcome.customerInfo);
+          Alert.alert('No subscription found', 'There is no active subscription to restore for this store account.');
+          break;
+        case 'not_linked':
+          notLinked();
+          break;
+        case 'failed':
+          Alert.alert('Restore failed', outcome.message);
+          break;
+      }
+    } finally {
+      setPurchasing(false);
     }
   };
 
@@ -156,7 +195,7 @@ export default function PlansScreen({ navigation, route }: any) {
         {!!billingError && <Text style={[styles.billingMessage, { color: muted }]}>{billingError}</Text>}
         <Pressable onPress={buySelectedPlan} disabled={!selectedPackage || loading || purchasing} style={[styles.ctaWrap, { opacity: selectedPackage && !loading && !purchasing ? 1 : 0.55 }]}>
           <LinearGradient colors={theme.dark ? ['#173E84', '#123775'] : ['#173C7A', '#123675']} style={styles.cta}>
-            {purchasing ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.ctaText}>Continue to checkout</Text>}
+            {purchasing ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.ctaText}>{signedInUser ? 'Continue to checkout' : 'Sign in to subscribe'}</Text>}
           </LinearGradient>
         </Pressable>
         <Text style={styles.renewal}>{selectedPackage

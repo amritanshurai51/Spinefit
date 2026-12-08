@@ -10,7 +10,12 @@ import {
 import { auth } from '../api/firebase';
 import { Api, Profile } from '../api/endpoints';
 import { CustomerInfo } from 'react-native-purchases';
-import { hasActiveRevenueCatEntitlement, identifyRevenueCatUser } from '../services/revenueCat';
+import {
+  hasActiveRevenueCatEntitlement,
+  hasEntitlement,
+  linkRevenueCatUser,
+  resetRevenueCatUser,
+} from '../services/revenueCat';
 
 const Ctx = createContext<any>(null);
 
@@ -29,11 +34,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setProfile(null);
       setHasSubscription(false);
       setLoading(false);
+      // Every sign-out path (and a launch with no user) detaches RevenueCat from
+      // the previous account, so nothing can be bought or restored onto it.
+      void resetRevenueCatUser();
       return;
     }
     setLoading(true);
-    await identifyRevenueCatUser(user.uid);
-    setHasSubscription(await hasActiveRevenueCatEntitlement());
+    // Links RevenueCat to this Firebase UID first; false if the link fails.
+    setHasSubscription(await hasActiveRevenueCatEntitlement(user.uid));
     // Google sign-in validates /auth/me in googleAuth before releasing the
     // navigator from its loading state.
     if (googleLoginInProgress.current) return;
@@ -70,7 +78,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     registering.current = true;
     try {
       await createUserWithEmailAndPassword(auth, email, password);
-      if (auth.currentUser) await identifyRevenueCatUser(auth.currentUser.uid);
+      if (auth.currentUser) await linkRevenueCatUser(auth.currentUser.uid);
       const me = await Api.me();
       setProfile(name?.trim() ? await Api.setName(name.trim()) : me);
     } finally {
@@ -87,9 +95,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const updateName = async (name: string) => setProfile(await Api.setName(name));
 
   const refreshSubscription = async (customerInfo?: CustomerInfo) => {
+    const user = auth.currentUser;
     const active = customerInfo
-      ? Object.keys(customerInfo.entitlements.active).length > 0
-      : await hasActiveRevenueCatEntitlement();
+      ? hasEntitlement(customerInfo)
+      : user ? await hasActiveRevenueCatEntitlement(user.uid) : false;
     setHasSubscription(active);
     return active;
   };
@@ -103,6 +112,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     } catch (error: any) {
       if (error?.code !== 'account_not_found') throw error;
     }
+    // Log RevenueCat out before signing out, so the SDK cannot recreate the
+    // deleted account's customer.
+    await resetRevenueCatUser();
     await signOut(auth);
   };
 
