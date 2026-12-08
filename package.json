@@ -5,7 +5,8 @@
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
-    "ios": "expo run:ios"
+    "ios": "expo run:ios",
+    "test:billing": "node --test tests/billing.test.cjs"
   },
   "dependencies": {
     "@expo-google-fonts/sora": "^0.4.2",

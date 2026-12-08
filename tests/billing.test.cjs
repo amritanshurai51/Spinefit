@@ -1,0 +1,351 @@
+// Billing logic tests: run with `npm run test:billing` (Node 24).
+//
+// They load the app's real TypeScript modules (transpiled on the fly with the
+// project's TypeScript) against a fake RevenueCat SDK and a fake API client.
+// The fake SDK uses RevenueCat's own error codes and replacement modes, and the
+// exact error objects the Test Store returns in Expo Go for a failed or
+// cancelled purchase. Nothing here calls RevenueCat, Firebase or the backend.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const Module = require('node:module');
+const ts = require('typescript');
+const { PURCHASES_ERROR_CODE, STORE_REPLACEMENT_MODE } = require('@revenuecat/purchases-typescript-internal');
+
+for (const ext of ['.ts', '.tsx']) {
+  require.extensions[ext] = (module, filename) => {
+    const { outputText } = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+      fileName: filename,
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true, jsx: ts.JsxEmit.React },
+    });
+    module._compile(outputText, filename);
+  };
+}
+
+// ---- Fakes -----------------------------------------------------------------
+
+const ENTITLEMENT = 'fineurspine_fitness';
+const sdk = {
+  appUserID: '$RCAnonymousID:launch',
+  customers: {},          // appUserID → { entitlement, managementURL }
+  log: [],                // calls in order, with the App User ID at the time
+  logInError: null,
+  logInSwitchesTo: null,  // simulate an SDK that ends up on another ID
+  customerInfoError: null,
+  purchase: null,         // (pkg, changeInfo) → Promise<entitlement | null>, or throws
+  reset() {
+    Object.assign(this, { appUserID: '$RCAnonymousID:launch', customers: {}, log: [], logInError: null, logInSwitchesTo: null, customerInfoError: null, purchase: null });
+  },
+};
+const customerInfo = id => {
+  const record = sdk.customers[id] ?? {};
+  return {
+    entitlements: { active: record.entitlement ? { [record.entitlement.identifier]: record.entitlement } : {} },
+    managementURL: record.managementURL ?? null,
+  };
+};
+const entitlement = (productIdentifier, productPlanIdentifier, store, identifier = ENTITLEMENT) => ({
+  identifier, productIdentifier, productPlanIdentifier, store, isActive: true, willRenew: true,
+  expirationDate: '2027-01-12T00:00:00Z', isSandbox: true,
+});
+
+class FakePurchases {
+  static PURCHASES_ERROR_CODE = PURCHASES_ERROR_CODE;
+  static STORE_REPLACEMENT_MODE = STORE_REPLACEMENT_MODE;
+  static configure() { sdk.log.push(['configure']); }
+  static async isConfigured() { return true; }
+  static async getAppUserID() { return sdk.appUserID; }
+  static async isAnonymous() { return sdk.appUserID.startsWith('$RCAnonymousID:'); }
+  static async logIn(id) {
+    sdk.log.push(['logIn', id]);
+    if (sdk.logInError) throw sdk.logInError;
+    sdk.appUserID = sdk.logInSwitchesTo ?? id;
+    return { customerInfo: customerInfo(sdk.appUserID), created: false };
+  }
+  static async logOut() {
+    sdk.log.push(['logOut', sdk.appUserID]);
+    if (sdk.appUserID.startsWith('$RCAnonymousID:')) throw { code: PURCHASES_ERROR_CODE.LOG_OUT_ANONYMOUS_USER_ERROR };
+    sdk.appUserID = `$RCAnonymousID:${sdk.log.length}`;
+    return customerInfo(sdk.appUserID);
+  }
+  static async getCustomerInfo() {
+    if (sdk.customerInfoError) throw sdk.customerInfoError;
+    return customerInfo(sdk.appUserID);
+  }
+  static async purchasePackage(pkg, upgradeInfo, changeInfo) {
+    const buyer = sdk.appUserID;
+    sdk.log.push(['purchasePackage', buyer, pkg.product.identifier, changeInfo ?? null]);
+    const granted = await sdk.purchase(pkg, changeInfo);
+    sdk.customers[buyer] = { ...(sdk.customers[buyer] ?? {}), entitlement: granted };
+    return { productIdentifier: pkg.product.identifier, customerInfo: customerInfo(buyer) };
+  }
+  static async restorePurchases() {
+    sdk.log.push(['restorePurchases', sdk.appUserID]);
+    return customerInfo(sdk.appUserID);
+  }
+}
+
+const platform = { OS: 'android' };
+const apiCalls = [];
+let apiResponder = async () => ({});
+class FakeApiError extends Error {
+  constructor(status, body) {
+    super(body?.detail ?? 'Something went wrong');
+    this.status = status;
+    this.code = body?.code ?? 'unknown';
+    this.detail = body?.detail ?? 'Something went wrong';
+  }
+}
+const fakes = {
+  'react-native': { Platform: platform },
+  'react-native-purchases': { __esModule: true, default: FakePurchases },
+  './client': { api: async (...args) => { apiCalls.push(args); return apiResponder(...args); }, ApiError: FakeApiError },
+};
+const load = Module._load;
+Module._load = function (request, ...rest) {
+  return Object.prototype.hasOwnProperty.call(fakes, request) ? fakes[request] : load.call(this, request, ...rest);
+};
+
+// The service logs expected failures (offline link, unreadable customer) with console.warn.
+const warnings = [];
+console.warn = (...args) => { warnings.push(args); };
+
+globalThis.__DEV__ = false;
+const plans = require('../src/services/subscriptionPlans.ts');
+const rc = require('../src/services/revenueCat.ts');
+const billing = require('../src/api/billing.ts');
+
+// The current offering, as RevenueCat returns it for each store (checked 2026-12-08).
+const pkg = (packageType, identifier, subscriptionPeriod, priceString, currencyCode) => ({
+  identifier: `$rc_${packageType.toLowerCase()}`, packageType,
+  product: { identifier, subscriptionPeriod, priceString, currencyCode, price: 0 },
+});
+const play = {
+  monthly: pkg('MONTHLY', 'fineurspine_premium:monthly', 'P1M', '₹799.00', 'INR'),
+  quarterly: pkg('THREE_MONTH', 'fineurspine_premium:quarterly', 'P3M', '₹1,999.00', 'INR'),
+  halfYearly: pkg('SIX_MONTH', 'fineurspine_premium:half-yearly', 'P6M', '₹3,499.00', 'INR'),
+  annual: pkg('ANNUAL', 'fineurspine_premium:annual', 'P1Y', '₹5,999.00', 'INR'),
+};
+const testStore = {
+  monthly: pkg('MONTHLY', 'monthly_subscription_1', 'P1M', '$4.29', 'USD'),
+  annual: pkg('ANNUAL', 'annual_subscription_1', 'P1Y', '$29.99', 'USD'),
+};
+const grants = ent => async () => ent;
+const rejectsWith = error => async () => { throw error; };
+
+test.beforeEach(() => {
+  sdk.reset();
+  apiCalls.length = 0;
+  globalThis.__DEV__ = false;
+  platform.OS = 'android';
+});
+
+// ---- Plans and prices --------------------------------------------------------
+
+test('billing periods come from the store period', () => {
+  assert.equal(plans.billingPeriodLabel('P1M'), 'per month');
+  assert.equal(plans.billingPeriodLabel('P3M'), 'every 3 months');
+  assert.equal(plans.billingPeriodLabel('P6M'), 'every 6 months');
+  assert.equal(plans.billingPeriodLabel('P1Y'), 'per year');
+  assert.equal(plans.billingPeriodLabel('P12M'), 'per year');
+  assert.equal(plans.billingPeriodLabel(null), null);
+  assert.equal(plans.billingPeriodLabel('weird'), null);
+});
+
+test('all four packages map to the four plans, in both stores', () => {
+  const mapped = plans.packagesByPlan(Object.values(play).reverse());
+  assert.deepEqual(Object.keys(mapped).sort(), ['annual', 'halfYearly', 'monthly', 'quarterly']);
+  assert.equal(mapped.halfYearly.product.identifier, 'fineurspine_premium:half-yearly');
+  const test = plans.packagesByPlan(Object.values(testStore));
+  assert.equal(test.annual.product.priceString, '$29.99');
+});
+
+test('the source has no hardcoded INR prices or exact-price checks', () => {
+  const screen = fs.readFileSync(require.resolve('../src/screens/PlansScreen.tsx'), 'utf8');
+  for (const banned of ['₹', 'amountPaise', "currencyCode === 'INR'"]) assert.ok(!screen.includes(banned), banned);
+});
+
+test('an active entitlement is matched to its plan in both stores', () => {
+  const mapped = plans.packagesByPlan(Object.values(play));
+  assert.equal(plans.currentPlanId(mapped, entitlement('fineurspine_premium', 'quarterly', 'PLAY_STORE')), 'quarterly');
+  assert.equal(plans.currentPlanId(mapped, entitlement('fineurspine_premium:annual', null, 'PLAY_STORE')), 'annual');
+  assert.equal(plans.currentPlanId(plans.packagesByPlan(Object.values(testStore)), entitlement('annual_subscription_1', null, 'TEST_STORE')), 'annual');
+  assert.equal(plans.currentPlanId(mapped, null), null);
+});
+
+test('checkout button never starts a second subscription', () => {
+  const base = { signedIn: true, hasPackage: true, subscribed: false, isCurrentPlan: false, canSwitchInPlace: false };
+  assert.equal(plans.checkoutAction({ ...base, signedIn: false }), 'sign_in');
+  assert.equal(plans.checkoutAction(base), 'buy');
+  assert.equal(plans.checkoutAction({ ...base, hasPackage: false }), 'unavailable');
+  assert.equal(plans.checkoutAction({ ...base, subscribed: true, isCurrentPlan: true }), 'manage');
+  assert.equal(plans.checkoutAction({ ...base, subscribed: true, canSwitchInPlace: true }), 'switch');
+  assert.equal(plans.checkoutAction({ ...base, subscribed: true }), 'manage_elsewhere');
+});
+
+// ---- Identity ----------------------------------------------------------------
+
+test('linking logs in with the Firebase UID and confirms it', async () => {
+  assert.equal(await rc.linkRevenueCatUser('uid-A'), true);
+  assert.equal(sdk.appUserID, 'uid-A');
+  assert.deepEqual(sdk.log.filter(([name]) => name === 'logIn'), [['logIn', 'uid-A']]);
+});
+
+test('a failed or wrong link blocks purchases and restores', async () => {
+  sdk.logInError = new Error('offline');
+  sdk.purchase = grants(entitlement('fineurspine_premium', 'monthly', 'PLAY_STORE'));
+  assert.deepEqual(await rc.purchaseForUser('uid-A', play.monthly), { status: 'not_linked' });
+  assert.deepEqual(await rc.restoreForUser('uid-A'), { status: 'not_linked' });
+  sdk.logInError = null;
+  sdk.logInSwitchesTo = 'uid-OTHER';
+  assert.deepEqual(await rc.purchaseForUser('uid-A', play.monthly), { status: 'not_linked' });
+  assert.ok(!sdk.log.some(([name]) => name === 'purchasePackage' || name === 'restorePurchases'));
+});
+
+test('sign-out logs RevenueCat out; an anonymous SDK is left alone', async () => {
+  await rc.linkRevenueCatUser('uid-A');
+  await rc.resetRevenueCatUser();
+  assert.ok(sdk.appUserID.startsWith('$RCAnonymousID:'));
+  const before = sdk.log.length;
+  await rc.resetRevenueCatUser();
+  assert.equal(sdk.log.length, before, 'no logOut call for an anonymous user');
+});
+
+test('account switching: A signs out during a purchase, B buys; nothing lands on the wrong account', async () => {
+  let finishPurchaseA;
+  sdk.purchase = () => new Promise(resolve => { finishPurchaseA = resolve; });
+  const purchaseA = rc.purchaseForUser('uid-A', play.monthly);
+  await new Promise(resolve => setImmediate(resolve));
+  // A signs out while Google Play's dialog is still open.
+  const signOut = rc.resetRevenueCatUser();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(!sdk.log.some(([name]) => name === 'logOut'), 'logOut waits for the purchase in progress');
+  finishPurchaseA(entitlement('fineurspine_premium', 'monthly', 'PLAY_STORE'));
+  assert.equal((await purchaseA).status, 'success');
+  await signOut;
+  sdk.purchase = grants(entitlement('fineurspine_premium', 'annual', 'PLAY_STORE'));
+  assert.equal((await rc.purchaseForUser('uid-B', play.annual)).status, 'success');
+  const purchases = sdk.log.filter(([name]) => name === 'purchasePackage').map(([, buyer, product]) => [buyer, product]);
+  assert.deepEqual(purchases, [['uid-A', 'fineurspine_premium:monthly'], ['uid-B', 'fineurspine_premium:annual']]);
+  assert.equal(sdk.customers['uid-B'].entitlement.productPlanIdentifier, 'annual');
+  assert.equal(sdk.customers['uid-A'].entitlement.productPlanIdentifier, 'monthly');
+  const order = sdk.log.map(([name]) => name).filter(name => ['logIn', 'logOut', 'purchasePackage'].includes(name));
+  assert.deepEqual(order, ['logIn', 'purchasePackage', 'logOut', 'logIn', 'purchasePackage']);
+});
+
+// ---- Purchases (outcomes as the Test Store and Google Play report them) ------
+
+test('successful purchase unlocks fineurspine_fitness', async () => {
+  globalThis.__DEV__ = true;
+  sdk.purchase = grants(entitlement('monthly_subscription_1', null, 'TEST_STORE'));
+  const outcome = await rc.purchaseForUser('uid-A', testStore.monthly);
+  assert.equal(outcome.status, 'success');
+  assert.equal(rc.activeEntitlement(outcome.customerInfo).productIdentifier, 'monthly_subscription_1');
+  assert.deepEqual(sdk.log.find(([name]) => name === 'purchasePackage'), ['purchasePackage', 'uid-A', 'monthly_subscription_1', null]);
+});
+
+test('a purchase that unlocks only another entitlement is not treated as active', async () => {
+  sdk.purchase = grants(entitlement('monthly', null, 'TEST_STORE', 'some_other_entitlement'));
+  assert.equal((await rc.purchaseForUser('uid-A', testStore.monthly)).status, 'not_entitled');
+});
+
+test('Test Store "failed purchase" is reported as a failure with its message', async () => {
+  sdk.purchase = rejectsWith({ code: PURCHASES_ERROR_CODE.PRODUCT_NOT_AVAILABLE_FOR_PURCHASE_ERROR, userCancelled: false, message: 'Test purchase failure: no real transaction occurred' });
+  assert.deepEqual(await rc.purchaseForUser('uid-A', testStore.monthly), { status: 'failed', message: 'Test purchase failure: no real transaction occurred' });
+});
+
+test('Test Store "cancel" is a silent cancellation', async () => {
+  sdk.purchase = rejectsWith({ code: PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR, userCancelled: true, message: 'User cancelled purchase.' });
+  assert.deepEqual(await rc.purchaseForUser('uid-A', testStore.monthly), { status: 'cancelled' });
+});
+
+test('Google Play pending payment is reported as pending', async () => {
+  sdk.purchase = rejectsWith({ code: PURCHASES_ERROR_CODE.PAYMENT_PENDING_ERROR, userCancelled: false, message: 'pending' });
+  assert.deepEqual(await rc.purchaseForUser('uid-A', play.monthly), { status: 'pending' });
+});
+
+test('restore finds the subscription or reports none, on the linked account', async () => {
+  assert.equal((await rc.restoreForUser('uid-A')).status, 'nothing_to_restore');
+  sdk.customers['uid-A'] = { entitlement: entitlement('fineurspine_premium', 'annual', 'PLAY_STORE') };
+  const outcome = await rc.restoreForUser('uid-A');
+  assert.equal(outcome.status, 'restored');
+  assert.deepEqual(sdk.log.filter(([name]) => name === 'restorePurchases'), [['restorePurchases', 'uid-A'], ['restorePurchases', 'uid-A']]);
+});
+
+// ---- Existing subscriptions ---------------------------------------------------
+
+test('the same plan again never opens the store', async () => {
+  sdk.customers['uid-A'] = { entitlement: entitlement('fineurspine_premium', 'monthly', 'PLAY_STORE') };
+  sdk.purchase = grants(null);
+  assert.equal((await rc.purchaseForUser('uid-A', play.monthly)).status, 'already_subscribed');
+  assert.ok(!sdk.log.some(([name]) => name === 'purchasePackage'));
+});
+
+test('Google Play: another base plan needs confirmation, then replaces in place', async () => {
+  sdk.customers['uid-A'] = { entitlement: entitlement('fineurspine_premium', 'monthly', 'PLAY_STORE') };
+  sdk.purchase = grants(entitlement('fineurspine_premium', 'annual', 'PLAY_STORE'));
+  assert.equal((await rc.purchaseForUser('uid-A', play.annual)).status, 'switch_required');
+  assert.ok(!sdk.log.some(([name]) => name === 'purchasePackage'));
+  const outcome = await rc.purchaseForUser('uid-A', play.annual, { confirmedSwitch: true });
+  assert.equal(outcome.status, 'success');
+  const [, buyer, product, changeInfo] = sdk.log.find(([name]) => name === 'purchasePackage');
+  assert.equal(buyer, 'uid-A');
+  assert.equal(product, 'fineurspine_premium:annual');
+  assert.deepEqual(changeInfo, { oldProductIdentifier: 'fineurspine_premium', replacementMode: STORE_REPLACEMENT_MODE.WITH_TIME_PRORATION });
+});
+
+test('Test Store (Expo Go) subscription: another plan is never bought on top', async () => {
+  globalThis.__DEV__ = true;
+  sdk.customers['uid-A'] = { entitlement: entitlement('monthly_subscription_1', null, 'TEST_STORE') };
+  sdk.purchase = grants(entitlement('annual_subscription_1', null, 'TEST_STORE'));
+  assert.equal((await rc.purchaseForUser('uid-A', testStore.annual, { confirmedSwitch: true })).status, 'manage_elsewhere');
+  assert.ok(!sdk.log.some(([name]) => name === 'purchasePackage'));
+});
+
+test('an App Store subscription is managed there, even on a Play build', async () => {
+  sdk.customers['uid-A'] = { entitlement: entitlement('com.fineurspinefitness.monthly', null, 'APP_STORE') };
+  sdk.purchase = grants(null);
+  assert.equal((await rc.purchaseForUser('uid-A', play.annual, { confirmedSwitch: true })).status, 'manage_elsewhere');
+});
+
+test('if the current subscription cannot be read, nothing is bought', async () => {
+  sdk.customerInfoError = new Error('offline');
+  sdk.purchase = grants(entitlement('fineurspine_premium', 'monthly', 'PLAY_STORE'));
+  assert.equal((await rc.purchaseForUser('uid-A', play.monthly)).status, 'failed');
+  assert.ok(!sdk.log.some(([name]) => name === 'purchasePackage'));
+});
+
+// ---- Backend sync ----------------------------------------------------------------
+
+test('sync posts the reason and tolerates the deployed backend (404 Not Found)', async () => {
+  apiResponder = async () => { throw new FakeApiError(404, { detail: 'Not Found' }); };
+  assert.deepEqual(await billing.syncSubscription('purchase'), { status: 'unsupported' });
+  assert.deepEqual(apiCalls[0], ['POST', '/subscriptions/sync', { reason: 'purchase' }]);
+});
+
+test('sync maps the new backend\'s errors', async () => {
+  apiResponder = async () => { throw new FakeApiError(503, { code: 'billing_not_configured' }); };
+  assert.equal((await billing.syncSubscription('restore')).status, 'not_configured');
+  apiResponder = async () => { throw new FakeApiError(404, { code: 'profile_missing' }); };
+  assert.equal((await billing.syncSubscription('restore')).status, 'failed');
+  apiResponder = async () => { throw new FakeApiError(429, { code: 'rate_limited' }); };
+  assert.equal((await billing.syncSubscription('restore')).status, 'retry_later');
+});
+
+test('background sync retries once, and only for the same account', async () => {
+  let calls = 0;
+  apiResponder = async () => {
+    calls += 1;
+    if (calls === 1) throw new FakeApiError(502, { code: 'billing_unavailable' });
+    return { entitlement_id: ENTITLEMENT, active: true };
+  };
+  let synced = null;
+  const outcome = await billing.syncSubscriptionInBackground('purchase', () => true, result => { synced = result; }, 0);
+  assert.equal(outcome.status, 'synced');
+  assert.equal(synced.entitlement_id, ENTITLEMENT);
+  calls = 0;
+  const switched = await billing.syncSubscriptionInBackground('purchase', () => false, () => assert.fail('must not run'), 0);
+  assert.equal(switched.status, 'retry_later');
+  assert.equal(calls, 1);
+});
