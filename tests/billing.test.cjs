@@ -28,14 +28,15 @@ for (const ext of ['.ts', '.tsx']) {
 const ENTITLEMENT = 'fineurspine_fitness';
 const sdk = {
   appUserID: '$RCAnonymousID:launch',
-  customers: {},          // appUserID → { entitlement, subscriptions, managementURL }
+  customers: {},          // RevenueCat's server side: appUserID → { entitlement, subscriptions, managementURL }
+  cache: {},              // the SDK's cached CustomerInfo per appUserID, like the real SDK
   log: [],                // calls in order, with the App User ID at the time
   logInError: null,
   logInSwitchesTo: null,  // simulate an SDK that ends up on another ID
   customerInfoError: null,
   purchase: null,         // (pkg, changeInfo) → Promise<entitlement | null>, or throws
   reset() {
-    Object.assign(this, { appUserID: '$RCAnonymousID:launch', customers: {}, log: [], logInError: null, logInSwitchesTo: null, customerInfoError: null, purchase: null });
+    Object.assign(this, { appUserID: '$RCAnonymousID:launch', customers: {}, cache: {}, log: [], logInError: null, logInSwitchesTo: null, customerInfoError: null, purchase: null });
   },
 };
 // CustomerInfo as RevenueCat shapes it: entitlements.all keeps past entitlements,
@@ -76,7 +77,8 @@ class FakePurchases {
     sdk.log.push(['logIn', id]);
     if (sdk.logInError) throw sdk.logInError;
     sdk.appUserID = sdk.logInSwitchesTo ?? id;
-    return { customerInfo: customerInfo(sdk.appUserID), created: false };
+    sdk.cache[sdk.appUserID] = customerInfo(sdk.appUserID);
+    return { customerInfo: sdk.cache[sdk.appUserID], created: false };
   }
   static async logOut() {
     sdk.log.push(['logOut', sdk.appUserID]);
@@ -86,18 +88,26 @@ class FakePurchases {
   }
   static async getCustomerInfo() {
     if (sdk.customerInfoError) throw sdk.customerInfoError;
-    return customerInfo(sdk.appUserID);
+    // Served from the cache when present, as the real SDK does for a few minutes.
+    sdk.cache[sdk.appUserID] ??= customerInfo(sdk.appUserID);
+    return sdk.cache[sdk.appUserID];
+  }
+  static async invalidateCustomerInfoCache() {
+    sdk.log.push(['invalidateCustomerInfoCache', sdk.appUserID]);
+    delete sdk.cache[sdk.appUserID];
   }
   static async purchasePackage(pkg, upgradeInfo, changeInfo) {
     const buyer = sdk.appUserID;
     sdk.log.push(['purchasePackage', buyer, pkg.product.identifier, changeInfo ?? null]);
     const granted = await sdk.purchase(pkg, changeInfo);
     sdk.customers[buyer] = { ...(sdk.customers[buyer] ?? {}), entitlement: granted };
-    return { productIdentifier: pkg.product.identifier, customerInfo: customerInfo(buyer) };
+    sdk.cache[buyer] = customerInfo(buyer);
+    return { productIdentifier: pkg.product.identifier, customerInfo: sdk.cache[buyer] };
   }
   static async restorePurchases() {
     sdk.log.push(['restorePurchases', sdk.appUserID]);
-    return customerInfo(sdk.appUserID);
+    sdk.cache[sdk.appUserID] = customerInfo(sdk.appUserID);
+    return sdk.cache[sdk.appUserID];
   }
 }
 
@@ -129,6 +139,7 @@ console.warn = (...args) => { warnings.push(args); };
 globalThis.__DEV__ = false;
 const plans = require('../src/services/subscriptionPlans.ts');
 const lifecycle = require('../src/services/subscriptionStatus.ts');
+const foreground = require('../src/services/foregroundRefresh.ts');
 const rc = require('../src/services/revenueCat.ts');
 const billing = require('../src/api/billing.ts');
 
@@ -465,5 +476,63 @@ test('Test Store subscription: one product ID, management URL may be missing', (
   assert.equal(status.state, 'active');
   assert.equal(status.store, 'TEST_STORE');
   assert.equal(status.managementURL, null);
+});
+
+// ---- Refresh behaviour (fake SDK with a cache like RevenueCat's) ---------------
+
+test('back from Google Play: a fresh read sees the cancellation, the cached one does not', async () => {
+  sdk.customers['uid-A'] = { entitlement: playMonthly() };
+  const before = await rc.customerInfoForUser('uid-A');
+  assert.equal(lifecycle.subscriptionStatus(before, NOW).state, 'active');
+  // The user turns off auto-renewal in Google Play; RevenueCat's server knows, the SDK cache does not.
+  sdk.customers['uid-A'] = { entitlement: playMonthly({ willRenew: false, unsubscribeDetectedAt: '2026-12-29T00:00:00Z' }) };
+  assert.equal(lifecycle.subscriptionStatus(await rc.customerInfoForUser('uid-A'), NOW).state, 'active', 'cached read is stale');
+  const fresh = await rc.customerInfoForUser('uid-A', { fresh: true });
+  assert.equal(lifecycle.subscriptionStatus(fresh, NOW).state, 'cancelled');
+  assert.ok(sdk.log.some(([name, id]) => name === 'invalidateCustomerInfoCache' && id === 'uid-A'));
+});
+
+test('expiry and resubscription are picked up on refresh', async () => {
+  sdk.customers['uid-A'] = { entitlement: playMonthly() };
+  await rc.customerInfoForUser('uid-A');
+  sdk.customers['uid-A'] = { entitlement: playMonthly({ isActive: false, willRenew: false, expirationDate: '2026-12-28T00:00:00Z' }) };
+  const expired = lifecycle.subscriptionStatus(await rc.customerInfoForUser('uid-A', { fresh: true }), NOW);
+  assert.equal(expired.state, 'expired');
+  sdk.purchase = grants(playMonthly({ originalPurchaseDate: '2026-12-29T00:00:00Z' }));
+  const outcome = await rc.purchaseForUser('uid-A', play.monthly);
+  assert.equal(outcome.status, 'success', 'an expired subscriber can subscribe again');
+  assert.equal(lifecycle.subscriptionStatus(outcome.customerInfo, NOW).state, 'active');
+});
+
+test('purchases check RevenueCat, not a stale cache, before opening the store', async () => {
+  await rc.customerInfoForUser('uid-A');            // cached: no subscription
+  sdk.customers['uid-A'] = { entitlement: playMonthly() }; // bought meanwhile on another device
+  sdk.purchase = grants(playMonthly());
+  assert.equal((await rc.purchaseForUser('uid-A', play.monthly)).status, 'already_subscribed');
+  assert.ok(!sdk.log.some(([name]) => name === 'purchasePackage'));
+});
+
+test('a failed refresh does not clear the subscription it cannot read', async () => {
+  sdk.customers['uid-A'] = { entitlement: playMonthly() };
+  await rc.customerInfoForUser('uid-A');
+  sdk.customerInfoError = new Error('offline');
+  assert.equal(await rc.customerInfoForUser('uid-A', { fresh: true }), null, 'the caller keeps its last known state');
+});
+
+test('return to foreground triggers one refresh; other AppState changes do not', () => {
+  let calls = 0;
+  let clock = 0;
+  const listener = foreground.onReturnToForeground(() => { calls += 1; }, 'active', 5_000, () => clock);
+  listener('active');                      // already active
+  assert.equal(calls, 0);
+  listener('background'); clock = 10_000; listener('active');   // back from Google Play
+  assert.equal(calls, 1);
+  listener('inactive'); clock = 11_000; listener('active');     // within 5 s: ignored
+  assert.equal(calls, 1);
+  listener('background'); clock = 20_000; listener('active');
+  assert.equal(calls, 2);
+  const unknownStart = foreground.onReturnToForeground(() => { calls += 1; }, null, 0, () => clock);
+  unknownStart('active');
+  assert.equal(calls, 2, 'the first state seen is not a return');
 });
 

@@ -15,7 +15,6 @@ import {
   activeEntitlement,
   canSwitchInPlace,
   configureRevenueCat,
-  customerInfoForUser,
   purchaseForUser,
   restoreForUser,
   usingTestStore,
@@ -43,12 +42,12 @@ export default function PlansScreen({ navigation, route }: any) {
   const [loading, setLoading] = useState(true);
   const [purchasing, setPurchasing] = useState(false);
   const [billingError, setBillingError] = useState('');
-  // The signed-in account's RevenueCat customer: its active plan, renewal and management link.
-  const [customer, setCustomer] = useState<CustomerInfo | null>(null);
   const [legalDocument, setLegalDocument] = useState<'termsOfService' | 'privacyPolicy' | null>(null);
   const { height } = useWindowDimensions();
   const { theme } = useTheme();
-  const { user: signedInUser, logoutToLogin, refreshSubscription, refreshProfile } = useAuth();
+  // The subscription comes from AuthContext, shared with Profile and refreshed on
+  // every return to the app (for example from Google Play's subscription page).
+  const { user: signedInUser, customerInfo: customer, logoutToLogin, refreshSubscription, refreshProfile } = useAuth();
   const close = () => {
     if (openedFromProfile) navigation.goBack();
     else if (auth.currentUser) void logoutToLogin();
@@ -96,14 +95,8 @@ export default function PlansScreen({ navigation, route }: any) {
           setBillingError('Subscriptions are not configured for this platform yet.');
           return;
         }
-        if (auth.currentUser) {
-          // Links RevenueCat to this Firebase UID and reads the current subscription.
-          const info = await customerInfoForUser(auth.currentUser.uid);
-          if (mounted && info) {
-            setCustomer(info);
-            void refreshSubscription(info);
-          }
-        }
+        // Links RevenueCat to this Firebase UID and reads the subscription, skipping the SDK cache.
+        if (auth.currentUser) await refreshSubscription(undefined, { fresh: true });
         const offerings = await Purchases.getOfferings();
         const current = offerings.current;
         if (!current) {
@@ -149,10 +142,8 @@ export default function PlansScreen({ navigation, route }: any) {
     void syncSubscriptionInBackground(reason, () => auth.currentUser?.uid === uid, () => { void refreshProfile(); });
   };
 
-  const showCustomer = (info: CustomerInfo) => {
-    setCustomer(info);
-    return refreshSubscription(info);
-  };
+  // Purchases, restores and plan changes return the updated customer: show it right away.
+  const showCustomer = (info: CustomerInfo) => refreshSubscription(info);
 
   const manageSubscription = async (info: CustomerInfo | null = customer) => {
     const entitlement = info ? activeEntitlement(info) : null;

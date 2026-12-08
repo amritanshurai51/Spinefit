@@ -98,9 +98,10 @@ export default function ProfileScreen({ navigation }: any) {
     if (settings.exerciseReminder) scheduleExerciseReminder(true, time);
   };
 
-  const subscriptionEnds = formatBillingDate(subscription?.expirationDate);
-  const subscriptionSubtitle = subscription
-    ? `Active${subscriptionEnds ? ` · ${subscription.willRenew ? 'renews' : 'ends'} ${subscriptionEnds}` : ''}`
+  const activeSubscription = subscription.entitled ? subscription.entitlement : null;
+  const subscriptionEnds = formatBillingDate(activeSubscription?.expirationDate);
+  const subscriptionSubtitle = activeSubscription
+    ? `Active${subscriptionEnds ? ` · ${activeSubscription.willRenew ? 'renews' : 'ends'} ${subscriptionEnds}` : ''}`
     : 'View the plans and subscribe';
 
   const name = profile?.name?.trim() || 'Member';

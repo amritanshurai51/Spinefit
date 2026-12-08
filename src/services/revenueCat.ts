@@ -83,11 +83,25 @@ export function hasEntitlement(customerInfo: CustomerInfo) {
   return activeEntitlement(customerInfo) !== null;
 }
 
-/** The signed-in account's RevenueCat customer, or null if it could not be linked or read. */
-export function customerInfoForUser(uid: string): Promise<CustomerInfo | null> {
+/** Drops the SDK's cached CustomerInfo, so the next read asks RevenueCat. */
+async function invalidateCache() {
+  try {
+    await Purchases.invalidateCustomerInfoCache();
+  } catch (error) {
+    console.warn('Could not clear the cached RevenueCat customer:', error);
+  }
+}
+
+/**
+ * The signed-in account's RevenueCat customer, or null if it could not be linked
+ * or read. `fresh` skips the SDK's cache (it can be a few minutes old), e.g. when
+ * the user returns from managing the subscription in Google Play.
+ */
+export function customerInfoForUser(uid: string, options: { fresh?: boolean } = {}): Promise<CustomerInfo | null> {
   return serial(async () => {
     if (!(await linkNow(uid))) return null;
     try {
+      if (options.fresh) await invalidateCache();
       return await Purchases.getCustomerInfo();
     } catch (error) {
       console.warn('Could not check the RevenueCat subscription:', error);
@@ -148,6 +162,8 @@ export function purchaseForUser(
     if (!(await linkNow(uid))) return { status: 'not_linked' };
     let before: CustomerInfo;
     try {
+      // A cached state could miss a subscription bought or ended elsewhere.
+      await invalidateCache();
       before = await Purchases.getCustomerInfo();
     } catch (error: any) {
       // Without the current state a purchase could duplicate a subscription.

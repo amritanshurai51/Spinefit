@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -9,13 +10,15 @@ import {
 } from 'firebase/auth';
 import { auth } from '../api/firebase';
 import { Api, Profile } from '../api/endpoints';
-import { CustomerInfo, PurchasesEntitlementInfo } from 'react-native-purchases';
+import { CustomerInfo } from 'react-native-purchases';
 import {
-  activeEntitlement,
   customerInfoForUser,
+  hasEntitlement,
   linkRevenueCatUser,
   resetRevenueCatUser,
 } from '../services/revenueCat';
+import { onReturnToForeground } from '../services/foregroundRefresh';
+import { subscriptionStatus } from '../services/subscriptionStatus';
 
 const Ctx = createContext<any>(null);
 
@@ -23,26 +26,25 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [loading, setLoading] = useState(true);
   const [fbUser, setFbUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [hasSubscription, setHasSubscription] = useState(false);
-  // The active fineurspine_fitness entitlement (plan, renewal, store), or null.
-  const [subscription, setSubscription] = useState<PurchasesEntitlementInfo | null>(null);
+  // The signed-in account's RevenueCat customer. Profile and the plans screen
+  // both read the subscription from here, so they always agree.
+  const [customerInfo, setCustomerInfo] = useState<CustomerInfo | null>(null);
   const [forceLogin, setForceLogin] = useState(false);
   const registering = useRef(false);
   const googleLoginInProgress = useRef(false);
 
-  const applyCustomerInfo = (customerInfo: CustomerInfo | null) => {
-    const entitlement = customerInfo ? activeEntitlement(customerInfo) : null;
-    setSubscription(entitlement);
-    setHasSubscription(entitlement !== null);
-    return entitlement !== null;
+  // Applies customer data read for `uid`, unless that account has signed out meanwhile.
+  const applyCustomerInfo = (uid: string, info: CustomerInfo | null) => {
+    if (auth.currentUser?.uid !== uid) return false;
+    setCustomerInfo(info);
+    return info ? hasEntitlement(info) : false;
   };
 
   useEffect(() => onAuthStateChanged(auth, async user => {
     setFbUser(user);
     if (!user) {
       setProfile(null);
-      setHasSubscription(false);
-      setSubscription(null);
+      setCustomerInfo(null);
       setLoading(false);
       // Every sign-out path (and a launch with no user) detaches RevenueCat from
       // the previous account, so nothing can be bought or restored onto it.
@@ -51,7 +53,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
     setLoading(true);
     // Links RevenueCat to this Firebase UID first; no subscription if the link fails.
-    applyCustomerInfo(await customerInfoForUser(user.uid));
+    applyCustomerInfo(user.uid, await customerInfoForUser(user.uid));
     // Google sign-in validates /auth/me in googleAuth before releasing the
     // navigator from its loading state.
     if (googleLoginInProgress.current) return;
@@ -108,11 +110,30 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     try { setProfile(await Api.me()); } catch {}
   };
 
-  const refreshSubscription = async (customerInfo?: CustomerInfo) => {
+  /**
+   * Updates the subscription. Pass the CustomerInfo a purchase, restore or plan
+   * change returned, or nothing to read it from RevenueCat (`fresh` skips the
+   * SDK cache). A failed read keeps the last known state.
+   */
+  const refreshSubscription = async (info?: CustomerInfo, options: { fresh?: boolean } = {}) => {
     const user = auth.currentUser;
-    if (customerInfo) return applyCustomerInfo(customerInfo);
-    return applyCustomerInfo(user ? await customerInfoForUser(user.uid) : null);
+    if (!user) return false;
+    if (info) return applyCustomerInfo(user.uid, info);
+    const latest = await customerInfoForUser(user.uid, options);
+    if (!latest) return false;
+    return applyCustomerInfo(user.uid, latest);
   };
+
+  // Back from Google Play's (or Apple's) subscription page, or any return to the
+  // app: re-read the subscription, since it may have been cancelled, renewed,
+  // changed or refunded meanwhile.
+  useEffect(() => {
+    const listener = onReturnToForeground(() => {
+      if (auth.currentUser) void refreshSubscription(undefined, { fresh: true });
+    }, AppState.currentState);
+    const subscription = AppState.addEventListener('change', listener);
+    return () => subscription.remove();
+  }, []);
 
   const deleteAccount = async () => {
     const user = auth.currentUser;
@@ -133,8 +154,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     <Ctx.Provider value={{
       loading,
       token: fbUser ? fbUser.uid : null,
-      hasSubscription,
-      subscription,
+      hasSubscription: customerInfo ? hasEntitlement(customerInfo) : false,
+      customerInfo,
+      subscription: subscriptionStatus(customerInfo),
       forceLogin,
       user: fbUser,
       profile,
