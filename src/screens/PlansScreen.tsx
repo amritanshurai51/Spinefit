@@ -25,10 +25,15 @@ import {
   billingPeriodLabel,
   checkoutAction,
   currentPlanId,
-  formatBillingDate,
   packagesByPlan,
   storeName,
 } from '../services/subscriptionPlans';
+import {
+  paymentWarning,
+  subscriptionDetails,
+  subscriptionStatus,
+  subscriptionStatusLine,
+} from '../services/subscriptionStatus';
 
 const PLAY_SUBSCRIPTIONS_URL = 'https://play.google.com/store/account/subscriptions';
 import { useTheme } from '../theme/ThemeContext';
@@ -47,7 +52,14 @@ export default function PlansScreen({ navigation, route }: any) {
   const { theme } = useTheme();
   // The subscription comes from AuthContext, shared with Profile and refreshed on
   // every return to the app (for example from Google Play's subscription page).
-  const { user: signedInUser, customerInfo: customer, logoutToLogin, refreshSubscription, refreshProfile } = useAuth();
+  const {
+    user: signedInUser,
+    customerInfo: customer,
+    subscription: status,
+    logoutToLogin,
+    refreshSubscription,
+    refreshProfile,
+  } = useAuth();
   const close = () => {
     if (openedFromProfile) navigation.goBack();
     else if (auth.currentUser) void logoutToLogin();
@@ -58,6 +70,7 @@ export default function PlansScreen({ navigation, route }: any) {
   const cardText = '#24324C';
   const mutedCardText = '#596B96';
   const radioBorder = '#D8CBE2';
+  const warn = theme.dark ? '#FFB4AB' : '#B3261E';
   // Price, currency and billing period always come from the store product RevenueCat returns.
   const selectedPackage = planPackages[sel] ?? null;
   const selectedPeriod = billingPeriodLabel(selectedPackage?.product.subscriptionPeriod);
@@ -65,25 +78,34 @@ export default function PlansScreen({ navigation, route }: any) {
   const current = customer ? activeEntitlement(customer) : null;
   const currentPlan = currentPlanId(planPackages, current);
   const currentPlanName = PLANS.find(plan => plan.id === currentPlan)?.name;
-  const currentEnds = formatBillingDate(current?.expirationDate);
+  // The subscription in any state (also expired or refunded), for the summary.
+  const statusPlan = currentPlanId(planPackages, status.entitlement);
+  const statusPackage = statusPlan ? planPackages[statusPlan] : undefined;
+  const statusPlanName = statusPlan
+    ? `${PLANS.find(plan => plan.id === statusPlan)!.name} plan`
+    : status.subscription?.displayName ?? 'SpineFit subscription';
+  const statusDetails = subscriptionDetails(status, billingPeriodLabel(statusPackage?.product.subscriptionPeriod));
+  const warning = paymentWarning(status);
   const action = checkoutAction({
     signedIn: !!signedInUser,
     hasPackage: !!selectedPackage,
     subscribed: !!current,
     isCurrentPlan: currentPlan === sel,
     canSwitchInPlace: current ? canSwitchInPlace(current) : false,
+    paymentProblem: status.state === 'billing_issue',
   });
+  const endedSubscription = status.state === 'expired' || status.state === 'refunded';
   const ctaLabel = {
     sign_in: 'Sign in to subscribe',
     unavailable: 'Continue to checkout',
-    buy: 'Continue to checkout',
+    buy: endedSubscription && sel === statusPlan ? 'Subscribe again' : 'Continue to checkout',
     manage: 'Manage subscription',
     switch: `Switch to ${selectedName}`,
     manage_elsewhere: 'Manage subscription',
   }[action];
 
-  // A subscriber starts on their own plan.
-  useEffect(() => { if (currentPlan) setSel(currentPlan); }, [currentPlan]);
+  // A subscriber (or a former one) starts on their own plan.
+  useEffect(() => { if (statusPlan) setSel(statusPlan); }, [statusPlan]);
 
   useEffect(() => {
     let mounted = true;
@@ -146,7 +168,8 @@ export default function PlansScreen({ navigation, route }: any) {
   const showCustomer = (info: CustomerInfo) => refreshSubscription(info);
 
   const manageSubscription = async (info: CustomerInfo | null = customer) => {
-    const entitlement = info ? activeEntitlement(info) : null;
+    // Also for an inactive entitlement, e.g. a payment problem on account hold.
+    const entitlement = subscriptionStatus(info).entitlement;
     const url = info?.managementURL ?? (entitlement?.store === 'PLAY_STORE' ? PLAY_SUBSCRIPTIONS_URL : null);
     if (url) {
       try {
@@ -291,12 +314,18 @@ export default function PlansScreen({ navigation, route }: any) {
 
         <Text style={[styles.title, { color: ink }]}>Care for your{ '\n' }spine, every day.</Text>
         <View style={[styles.trialNotice, { backgroundColor: theme.dark ? '#FFFFFF18' : '#FFFFFFB8', borderColor: theme.dark ? '#FFFFFF30' : '#E9D9EF' }]}>
-          <Ionicons name="card-outline" size={18} color={ink} />
-          <Text style={[styles.trialText, { color: ink }]}>
-            {current
-              ? `Your ${currentPlanName ?? 'SpineFit'} plan is active${currentEnds ? ` and ${current.willRenew ? 'renews' : 'ends'} on ${currentEnds}` : ''}.${current.isSandbox ? ' (Test purchase)' : ''}`
-              : 'Choose a plan. Payment is handled by Google Play and you can cancel anytime.'}
-          </Text>
+          <Ionicons name={warning ? 'alert-circle-outline' : 'card-outline'} size={18} color={warning ? warn : ink} />
+          {status.state === 'none' ? (
+            <Text style={[styles.trialText, { color: ink }]}>Choose a plan. Payment is handled by Google Play and you can cancel anytime.</Text>
+          ) : (
+            // The account's subscription, from RevenueCat: plan, status and dates.
+            <View style={styles.noticeBody}>
+              <Text style={[styles.trialText, { color: ink }]}>{statusPlanName}</Text>
+              <Text style={[styles.trialText, { color: warning ? warn : ink }]}>{subscriptionStatusLine(status)}</Text>
+              {!!warning && <Text style={[styles.noticeDetail, { color: warn }]}>{warning}</Text>}
+              {statusDetails.map(line => <Text key={line} style={[styles.noticeDetail, { color: muted }]}>{line}</Text>)}
+            </View>
+          )}
         </View>
         <View style={{ height: Math.min(90, Math.max(54, height * 0.08)) }} />
 
@@ -315,7 +344,10 @@ export default function PlansScreen({ navigation, route }: any) {
                   <Text style={[styles.planName, { color: cardText }]}>{plan.name}</Text>
                   <Text style={[styles.planHint, { color: mutedCardText }]}>
                     {product
-                      ? `${currentPlan === plan.id ? 'Current plan' : `Billed ${period ?? 'per period'}`} · ${product.currencyCode}`
+                      ? currentPlan === plan.id
+                        // Today's price for new subscriptions, not necessarily the subscriber's renewal price.
+                        ? `Your plan · list price in ${product.currencyCode}`
+                        : `Billed ${period ?? 'per period'} · ${product.currencyCode}`
                       : loading ? ' ' : 'Not available right now'}
                   </Text>
                 </View>
@@ -333,8 +365,12 @@ export default function PlansScreen({ navigation, route }: any) {
             {purchasing ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.ctaText}>{ctaLabel}</Text>}
           </LinearGradient>
         </Pressable>
-        <Text style={styles.renewal}>{action === 'manage' && current
-          ? `${current.willRenew ? 'Renews' : 'Ends'}${currentEnds ? ` on ${currentEnds}` : ''}. Manage or cancel it in ${storeName(current.store)}.`
+        <Text style={styles.renewal}>{action === 'manage' && status.state !== 'none'
+          ? status.state === 'billing_issue'
+            ? `Tap Manage subscription to update your payment method in ${storeName(status.store)}.`
+            : status.store === 'TEST_STORE'
+              ? 'RevenueCat Test Store purchase. No real payment is taken.'
+              : `Your renewal price and payment details are in ${storeName(status.store)}, where you can also cancel.`
           : selectedPackage
           ? usingTestStore()
             ? `RevenueCat Test Store: ${selectedPackage.product.priceString} ${selectedPeriod ?? ''}. No real payment is taken.`
@@ -361,6 +397,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 32, lineHeight: 31, fontWeight: '700', letterSpacing: -0.65, marginTop: 30 },
   trialNotice: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 14, paddingHorizontal: 13, paddingVertical: 11, marginTop: 18 },
   trialText: { flex: 1, fontSize: 12, lineHeight: 17, fontWeight: '600' },
+  noticeBody: { flex: 1, gap: 1 },
+  noticeDetail: { fontSize: 11, lineHeight: 16 },
   plans: { gap: 11 },
   planCard: { minHeight: 76, borderRadius: 19, borderWidth: 1, paddingHorizontal: 15, flexDirection: 'row', alignItems: 'center', gap: 13, shadowColor: '#0B2F7A', shadowOpacity: 0.06, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 2, overflow: 'hidden' },
   selectedPlanCard: { minHeight: 86 },

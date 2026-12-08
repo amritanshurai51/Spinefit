@@ -536,3 +536,62 @@ test('return to foreground triggers one refresh; other AppState changes do not',
   assert.equal(calls, 2, 'the first state seen is not a return');
 });
 
+// ---- Wording shown on Profile and the plans screen -----------------------------
+
+const say = iso => plans.formatBillingDate(iso); // device-locale date, as in the app
+const statusOf = (ent, subs, now = NOW) => lifecycle.subscriptionStatus(buildCustomerInfo({ entitlement: ent, subscriptions: subs }), now);
+
+test('status lines for every state', () => {
+  assert.equal(lifecycle.subscriptionStatusLine(statusOf(playMonthly())), `Active · Renews on ${say('2027-01-12T00:00:00Z')}`);
+  assert.equal(lifecycle.subscriptionStatusLine(statusOf(playMonthly({ willRenew: false }))), `Auto-renewal cancelled — Access until ${say('2027-01-12T00:00:00Z')}`);
+  assert.equal(lifecycle.subscriptionStatusLine(statusOf(playMonthly({ isActive: false, willRenew: false, expirationDate: '2026-12-20T00:00:00Z' }))), `Expired on ${say('2026-12-20T00:00:00Z')}`);
+  const refundedSubs = { 'fineurspine_premium': subscriptionRecord('fineurspine_premium', 'monthly', { refundedAt: '2026-12-15T00:00:00Z' }) };
+  assert.equal(lifecycle.subscriptionStatusLine(statusOf(playMonthly({ isActive: false, willRenew: false }), refundedSubs)), `Refunded on ${say('2026-12-15T00:00:00Z')}`);
+  assert.equal(lifecycle.subscriptionStatusLine(statusOf(playMonthly({ billingIssueDetectedAt: '2026-12-28T00:00:00Z' }))), `Payment problem — Access until ${say('2027-01-12T00:00:00Z')}`);
+  assert.equal(lifecycle.subscriptionStatusLine(statusOf(playMonthly({ isActive: false, billingIssueDetectedAt: '2026-12-28T00:00:00Z' }))), 'Payment problem — Access paused');
+  assert.equal(lifecycle.subscriptionStatusLine(lifecycle.subscriptionStatus(null)), 'No subscription');
+});
+
+test('details: frequency, start, time left, automatic renewal; no price', () => {
+  const details = lifecycle.subscriptionDetails(statusOf(playMonthly()), 'per month');
+  assert.deepEqual(details, ['Billed per month', `Started ${say('2026-12-08T10:00:00Z')}`, '14 days of access left', 'Automatic renewal: On', 'Test purchase']);
+  assert.ok(!details.some(line => /[₹$]|\d+\.\d\d/.test(line)), 'no price is presented as the renewal price');
+  assert.ok(lifecycle.subscriptionDetails(statusOf(playMonthly({ willRenew: false })), null).includes('Automatic renewal: Off'));
+  const expired = lifecycle.subscriptionDetails(statusOf(playMonthly({ isActive: false, willRenew: false, expirationDate: '2026-12-20T00:00:00Z' })), 'per month');
+  assert.ok(expired.includes('Choose a plan below to subscribe again.'));
+  assert.ok(!expired.some(line => line.includes('left') || line.startsWith('Automatic renewal')));
+  const testStore = lifecycle.subscriptionDetails(statusOf(entitlement('monthly_subscription_1', null, 'TEST_STORE')), 'per month');
+  assert.equal(testStore.at(-1), 'RevenueCat Test Store purchase. No real payment was taken.');
+});
+
+test('time left: days, under a day, none once ended', () => {
+  assert.equal(lifecycle.remainingAccessLabel(14 * DAY + 5), '14 days of access left');
+  assert.equal(lifecycle.remainingAccessLabel(DAY), '1 day of access left');
+  assert.equal(lifecycle.remainingAccessLabel(5 * 60_000), 'Less than a day of access left');
+  assert.equal(lifecycle.remainingAccessLabel(0), null);
+  assert.equal(lifecycle.remainingAccessLabel(null), null);
+});
+
+test('payment warning only for billing problems, and it names the store', () => {
+  assert.equal(lifecycle.paymentWarning(statusOf(playMonthly())), null);
+  assert.match(lifecycle.paymentWarning(statusOf(playMonthly({ billingIssueDetectedAt: '2026-12-28T00:00:00Z' }))), /^Google Play could not take your renewal payment/);
+  assert.match(lifecycle.paymentWarning(statusOf(playMonthly({ isActive: false, billingIssueDetectedAt: '2026-12-28T00:00:00Z' }))), /access is paused/);
+});
+
+test('Profile row matches the plans screen wording', () => {
+  for (const ent of [playMonthly(), playMonthly({ willRenew: false })]) {
+    const status = statusOf(ent);
+    assert.equal(lifecycle.profileSubscriptionSubtitle(status), lifecycle.subscriptionStatusLine(status));
+  }
+  const expired = statusOf(playMonthly({ isActive: false, willRenew: false, expirationDate: '2026-12-20T00:00:00Z' }));
+  assert.equal(lifecycle.profileSubscriptionSubtitle(expired), `Expired on ${say('2026-12-20T00:00:00Z')} · Subscribe again`);
+  assert.equal(lifecycle.profileSubscriptionSubtitle(lifecycle.subscriptionStatus(null)), 'View the plans and subscribe');
+});
+
+test('a payment problem always leads to Manage subscription, never a new purchase', () => {
+  const base = { signedIn: true, hasPackage: true, subscribed: true, isCurrentPlan: false, canSwitchInPlace: true, paymentProblem: true };
+  assert.equal(plans.checkoutAction(base), 'manage');
+  assert.equal(plans.checkoutAction({ ...base, subscribed: false }), 'manage', 'account hold: not entitled, still manage');
+  assert.equal(plans.checkoutAction({ ...base, signedIn: false }), 'sign_in');
+});
+

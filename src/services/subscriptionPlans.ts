@@ -74,8 +74,11 @@ export function checkoutAction(state: {
   subscribed: boolean;
   isCurrentPlan: boolean;
   canSwitchInPlace: boolean;
+  /** A renewal payment failed (grace period or account hold): fix it in the store first. */
+  paymentProblem?: boolean;
 }): CheckoutAction {
   if (!state.signedIn) return 'sign_in';
+  if (state.paymentProblem) return 'manage';
   if (state.subscribed && state.isCurrentPlan) return 'manage';
   if (!state.hasPackage) return 'unavailable';
   if (!state.subscribed) return 'buy';

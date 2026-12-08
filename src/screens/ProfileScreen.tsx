@@ -10,7 +10,7 @@ import { setReminder } from '../services/notifications';
 import { friendlyAuthError } from '../api/firebase';
 import { LegalDocumentModal } from '../components/LegalDocumentModal';
 import { legalDocuments } from '../assets/legalDocuments';
-import { formatBillingDate } from '../services/subscriptionPlans';
+import { profileSubscriptionSubtitle } from '../services/subscriptionStatus';
 
 type ProfileSettings = {
   notifications: boolean;
@@ -98,11 +98,8 @@ export default function ProfileScreen({ navigation }: any) {
     if (settings.exerciseReminder) scheduleExerciseReminder(true, time);
   };
 
-  const activeSubscription = subscription.entitled ? subscription.entitlement : null;
-  const subscriptionEnds = formatBillingDate(activeSubscription?.expirationDate);
-  const subscriptionSubtitle = activeSubscription
-    ? `Active${subscriptionEnds ? ` · ${activeSubscription.willRenew ? 'renews' : 'ends'} ${subscriptionEnds}` : ''}`
-    : 'View the plans and subscribe';
+  // Same wording as the plans screen, from the same RevenueCat data.
+  const subscriptionSubtitle = profileSubscriptionSubtitle(subscription);
 
   const name = profile?.name?.trim() || 'Member';
   const email = profile?.email ?? user?.email ?? '';
