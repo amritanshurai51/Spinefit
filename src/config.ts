@@ -1,6 +1,11 @@
 export const BASE_URL = 'https://spinefit-production-3e5d7a3e.up.railway.app';
 export const PRIVACY_POLICY_URL = 'https://sites.google.com/view/fineurspine-privacy-policy/home';
 
+// Subscription enforcement stays off during testing: signed-in users reach the
+// app without an active RevenueCat entitlement. Set to true only when paid
+// access is rolled out (the backend's ACCESS_ENFORCEMENT decides content access).
+export const ENFORCE_SUBSCRIPTION = false;
+
 // RevenueCat public SDK keys are safe to include in the client app.
 // Never use the Test Store key in a release build.
 export const REVENUECAT_TEST_STORE_KEY = 'test_kLhpFKTniMvhjLIuOlpzPJmPGKh';

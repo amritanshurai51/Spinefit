@@ -60,8 +60,9 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "a6a2b3a1-ad8e-4736-9351-15e2b63aa420"
+        "projectId": "9bbee01c-92ce-400c-9515-91bbaf372bb3"
       }
-    }
+    },
+    "owner": "aston10"
   }
 }

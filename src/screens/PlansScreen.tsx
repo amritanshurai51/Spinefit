@@ -132,8 +132,8 @@ export default function PlansScreen({ navigation }: any) {
 
         <Text style={[styles.title, { color: ink }]}>Care for your{ '\n' }spine, every day.</Text>
         <View style={[styles.trialNotice, { backgroundColor: theme.dark ? '#FFFFFF18' : '#FFFFFFB8', borderColor: theme.dark ? '#FFFFFF30' : '#E9D9EF' }]}>
-          <Ionicons name="gift-outline" size={18} color={ink} />
-          <Text style={[styles.trialText, { color: ink }]}>Enjoy 7 days of free access, then choose a plan to continue.</Text>
+          <Ionicons name="card-outline" size={18} color={ink} />
+          <Text style={[styles.trialText, { color: ink }]}>Choose a plan. Payment is handled by Google Play and you can cancel anytime.</Text>
         </View>
         <View style={{ height: Math.min(90, Math.max(54, height * 0.08)) }} />
 
@@ -148,7 +148,7 @@ export default function PlansScreen({ navigation }: any) {
                 </View>
                 <View style={styles.planDetails}>
                   <Text style={[styles.planName, { color: cardText }]}>{plan.name}</Text>
-                  <Text style={[styles.planHint, { color: mutedCardText }]}>7 days free, then {plan.period}</Text>
+                  <Text style={[styles.planHint, { color: mutedCardText }]}>Billed {plan.period}</Text>
                 </View>
                 <View style={styles.priceBlock}>
                   <Text style={[styles.planPrice, { color: cardText }]}>{loading ? '...' : plan.price}</Text>
@@ -164,7 +164,7 @@ export default function PlansScreen({ navigation }: any) {
             {purchasing ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.ctaText}>Continue to checkout</Text>}
           </LinearGradient>
         </Pressable>
-        <Text style={styles.renewal}>{selectedPackage ? `7 days free, then ${selectedPlan.price} ${selectedPlan.period} through Google Play.` : `7 days free access for every user. Checkout for this plan will be enabled when its RevenueCat price is configured as ${selectedPlan.price}.`}</Text>
+        <Text style={styles.renewal}>{selectedPackage ? `${selectedPlan.price} ${selectedPlan.period} through Google Play. Renews automatically until cancelled.` : `Checkout for this plan will be enabled when its RevenueCat price is configured as ${selectedPlan.price}.`}</Text>
 
         <View style={styles.footerSpacer} />
         <View style={styles.footerLinks}>

@@ -10,6 +10,7 @@ import { Text } from '../components/Typography';
 import { wellnessIconXml } from '../assets/wellnessIconXml';
 import { useAuth } from '../store/AuthContext';
 import { useTheme } from '../theme/ThemeContext';
+import { ENFORCE_SUBSCRIPTION } from '../config';
 import WelcomeScreen from '../screens/WelcomeScreen';
 import PlansScreen from '../screens/PlansScreen';
 import LoginScreen from '../screens/LoginScreen';
@@ -60,7 +61,7 @@ export default function RootNavigator() {
   return (
     <NavigationContainer theme={theme.dark ? DarkTheme : DefaultTheme}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
-        {token && hasSubscription ? (
+        {token && (hasSubscription || !ENFORCE_SUBSCRIPTION) ? (
           <>
             <Stack.Screen name="Main" component={Tabs} />
             <Stack.Screen name="SessionDetail" component={SessionDetailScreen} />
