@@ -9,10 +9,10 @@ import {
 } from 'firebase/auth';
 import { auth } from '../api/firebase';
 import { Api, Profile } from '../api/endpoints';
-import { CustomerInfo } from 'react-native-purchases';
+import { CustomerInfo, PurchasesEntitlementInfo } from 'react-native-purchases';
 import {
-  hasActiveRevenueCatEntitlement,
-  hasEntitlement,
+  activeEntitlement,
+  customerInfoForUser,
   linkRevenueCatUser,
   resetRevenueCatUser,
 } from '../services/revenueCat';
@@ -24,15 +24,25 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [fbUser, setFbUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [hasSubscription, setHasSubscription] = useState(false);
+  // The active fineurspine_fitness entitlement (plan, renewal, store), or null.
+  const [subscription, setSubscription] = useState<PurchasesEntitlementInfo | null>(null);
   const [forceLogin, setForceLogin] = useState(false);
   const registering = useRef(false);
   const googleLoginInProgress = useRef(false);
+
+  const applyCustomerInfo = (customerInfo: CustomerInfo | null) => {
+    const entitlement = customerInfo ? activeEntitlement(customerInfo) : null;
+    setSubscription(entitlement);
+    setHasSubscription(entitlement !== null);
+    return entitlement !== null;
+  };
 
   useEffect(() => onAuthStateChanged(auth, async user => {
     setFbUser(user);
     if (!user) {
       setProfile(null);
       setHasSubscription(false);
+      setSubscription(null);
       setLoading(false);
       // Every sign-out path (and a launch with no user) detaches RevenueCat from
       // the previous account, so nothing can be bought or restored onto it.
@@ -40,8 +50,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       return;
     }
     setLoading(true);
-    // Links RevenueCat to this Firebase UID first; false if the link fails.
-    setHasSubscription(await hasActiveRevenueCatEntitlement(user.uid));
+    // Links RevenueCat to this Firebase UID first; no subscription if the link fails.
+    applyCustomerInfo(await customerInfoForUser(user.uid));
     // Google sign-in validates /auth/me in googleAuth before releasing the
     // navigator from its loading state.
     if (googleLoginInProgress.current) return;
@@ -96,11 +106,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const refreshSubscription = async (customerInfo?: CustomerInfo) => {
     const user = auth.currentUser;
-    const active = customerInfo
-      ? hasEntitlement(customerInfo)
-      : user ? await hasActiveRevenueCatEntitlement(user.uid) : false;
-    setHasSubscription(active);
-    return active;
+    if (customerInfo) return applyCustomerInfo(customerInfo);
+    return applyCustomerInfo(user ? await customerInfoForUser(user.uid) : null);
   };
 
   const deleteAccount = async () => {
@@ -123,6 +130,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       loading,
       token: fbUser ? fbUser.uid : null,
       hasSubscription,
+      subscription,
       forceLogin,
       user: fbUser,
       profile,

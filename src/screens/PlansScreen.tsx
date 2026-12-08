@@ -1,17 +1,36 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SvgXml } from 'react-native-svg';
-import Purchases, { PurchasesPackage } from 'react-native-purchases';
+import Purchases, { CustomerInfo, PurchasesPackage } from 'react-native-purchases';
 import { Text } from '../components/Typography';
 import { Screen } from '../components/ui';
 import { spineIconXml, spineLikeXml } from '../assets/svgMarkup';
 import { legalDocuments } from '../assets/legalDocuments';
 import { LegalDocumentModal } from '../components/LegalDocumentModal';
 import { auth } from '../api/firebase';
-import { configureRevenueCat, linkRevenueCatUser, purchaseForUser, restoreForUser, usingTestStore } from '../services/revenueCat';
-import { PLANS, PlanId, billingPeriodLabel, packagesByPlan } from '../services/subscriptionPlans';
+import {
+  activeEntitlement,
+  canSwitchInPlace,
+  configureRevenueCat,
+  customerInfoForUser,
+  purchaseForUser,
+  restoreForUser,
+  usingTestStore,
+} from '../services/revenueCat';
+import {
+  PLANS,
+  PlanId,
+  billingPeriodLabel,
+  checkoutAction,
+  currentPlanId,
+  formatBillingDate,
+  packagesByPlan,
+  storeName,
+} from '../services/subscriptionPlans';
+
+const PLAY_SUBSCRIPTIONS_URL = 'https://play.google.com/store/account/subscriptions';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../store/AuthContext';
 
@@ -23,6 +42,8 @@ export default function PlansScreen({ navigation, route }: any) {
   const [loading, setLoading] = useState(true);
   const [purchasing, setPurchasing] = useState(false);
   const [billingError, setBillingError] = useState('');
+  // The signed-in account's RevenueCat customer: its active plan, renewal and management link.
+  const [customer, setCustomer] = useState<CustomerInfo | null>(null);
   const [legalDocument, setLegalDocument] = useState<'termsOfService' | 'privacyPolicy' | null>(null);
   const { height } = useWindowDimensions();
   const { theme } = useTheme();
@@ -40,6 +61,29 @@ export default function PlansScreen({ navigation, route }: any) {
   // Price, currency and billing period always come from the store product RevenueCat returns.
   const selectedPackage = planPackages[sel] ?? null;
   const selectedPeriod = billingPeriodLabel(selectedPackage?.product.subscriptionPeriod);
+  const selectedName = PLANS.find(plan => plan.id === sel)!.name;
+  const current = customer ? activeEntitlement(customer) : null;
+  const currentPlan = currentPlanId(planPackages, current);
+  const currentPlanName = PLANS.find(plan => plan.id === currentPlan)?.name;
+  const currentEnds = formatBillingDate(current?.expirationDate);
+  const action = checkoutAction({
+    signedIn: !!signedInUser,
+    hasPackage: !!selectedPackage,
+    subscribed: !!current,
+    isCurrentPlan: currentPlan === sel,
+    canSwitchInPlace: current ? canSwitchInPlace(current) : false,
+  });
+  const ctaLabel = {
+    sign_in: 'Sign in to subscribe',
+    unavailable: 'Continue to checkout',
+    buy: 'Continue to checkout',
+    manage: 'Manage subscription',
+    switch: `Switch to ${selectedName}`,
+    manage_elsewhere: 'Manage subscription',
+  }[action];
+
+  // A subscriber starts on their own plan.
+  useEffect(() => { if (currentPlan) setSel(currentPlan); }, [currentPlan]);
 
   useEffect(() => {
     let mounted = true;
@@ -51,7 +95,14 @@ export default function PlansScreen({ navigation, route }: any) {
           setBillingError('Subscriptions are not configured for this platform yet.');
           return;
         }
-        if (auth.currentUser) await linkRevenueCatUser(auth.currentUser.uid);
+        if (auth.currentUser) {
+          // Links RevenueCat to this Firebase UID and reads the current subscription.
+          const info = await customerInfoForUser(auth.currentUser.uid);
+          if (mounted && info) {
+            setCustomer(info);
+            void refreshSubscription(info);
+          }
+        }
         const offerings = await Purchases.getOfferings();
         const current = offerings.current;
         if (!current) {
@@ -89,23 +140,88 @@ export default function PlansScreen({ navigation, route }: any) {
     onPress: () => { if (openedFromProfile) navigation.goBack(); },
   }]);
 
-  const buySelectedPlan = async () => {
+  const showCustomer = (info: CustomerInfo) => {
+    setCustomer(info);
+    return refreshSubscription(info);
+  };
+
+  const manageSubscription = async (info: CustomerInfo | null = customer) => {
+    const entitlement = info ? activeEntitlement(info) : null;
+    const url = info?.managementURL ?? (entitlement?.store === 'PLAY_STORE' ? PLAY_SUBSCRIPTIONS_URL : null);
+    if (url) {
+      try {
+        await Linking.openURL(url);
+      } catch {
+        Alert.alert('Unable to open', 'Please open your subscriptions in the store app and try again.');
+      }
+      return;
+    }
+    if (entitlement?.store === 'TEST_STORE') {
+      Alert.alert('Test Store subscription', 'This is a RevenueCat Test Store purchase, so there is no store page to manage it. Changing and cancelling plans use Google Play and can be tested in the Play build.');
+    } else {
+      Alert.alert('Manage subscription', `Please manage this subscription in ${storeName(entitlement?.store)}.`);
+    }
+  };
+
+  // Another plan while subscribed, when Google Play can't replace the subscription from here.
+  const explainManageElsewhere = (info: CustomerInfo | null = customer) => {
+    const entitlement = info ? activeEntitlement(info) : null;
+    const message = entitlement?.store === 'TEST_STORE'
+      ? 'Your current subscription is a RevenueCat Test Store purchase. Switching plans uses Google Play\'s plan replacement, which the Test Store does not support, so test plan changes in the Play build.'
+      : `Your current subscription was bought in ${storeName(entitlement?.store)}. Please change your plan there.`;
+    Alert.alert('Change plan', message, [
+      { text: 'Close', style: 'cancel' },
+      { text: 'Manage subscription', onPress: () => { void manageSubscription(info); } },
+    ]);
+  };
+
+  const confirmSwitch = () => {
+    if (!selectedPackage) return;
+    const price = `${selectedPackage.product.priceString} ${selectedPeriod ?? ''}`.trim();
+    Alert.alert(
+      `Switch to ${selectedName}?`,
+      `Google Play replaces your ${currentPlanName ?? 'current'} plan right away. The unused part of your current plan is credited as extra time on the ${selectedName} plan, and ${price} is charged when that time runs out.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Switch plan', onPress: () => { void runPurchase(true); } },
+      ],
+    );
+  };
+
+  const runPurchase = async (confirmedSwitch: boolean) => {
     if (!selectedPackage || purchasing) return;
     const user = auth.currentUser;
     if (!user) return askToSignIn('subscribe');
     setPurchasing(true);
     try {
-      const outcome = await purchaseForUser(user.uid, selectedPackage);
+      const outcome = await purchaseForUser(user.uid, selectedPackage, { confirmedSwitch });
       switch (outcome.status) {
         case 'success':
-          await refreshSubscription(outcome.customerInfo);
-          done('Subscription active', 'Thank you. Your SpineFit subscription is now active.');
+          await showCustomer(outcome.customerInfo);
+          done(
+            confirmedSwitch ? 'Plan changed' : 'Subscription active',
+            confirmedSwitch ? `You are now on the ${selectedName} plan.` : 'Thank you. Your SpineFit subscription is now active.',
+          );
           break;
         case 'not_entitled':
+          await showCustomer(outcome.customerInfo);
           Alert.alert('Payment received', 'Your payment went through, but the subscription is not active yet. Tap Restore purchase in a few minutes, or contact support if it stays inactive.');
           break;
         case 'pending':
           Alert.alert('Payment pending', 'Your subscription will start as soon as Google Play confirms the payment.');
+          break;
+        case 'already_subscribed':
+          await showCustomer(outcome.customerInfo);
+          Alert.alert('Already subscribed', `You already have the ${selectedName} plan.`);
+          break;
+        case 'switch_required':
+          // The subscription changed since this screen loaded: ask before replacing it.
+          await showCustomer(outcome.customerInfo);
+          confirmSwitch();
+          break;
+        case 'manage_elsewhere':
+          await showCustomer(outcome.customerInfo);
+          explainManageElsewhere(outcome.customerInfo);
           break;
         case 'not_linked':
           notLinked();
@@ -121,6 +237,17 @@ export default function PlansScreen({ navigation, route }: any) {
     }
   };
 
+  const onCheckout = () => {
+    switch (action) {
+      case 'sign_in': return askToSignIn('subscribe');
+      case 'buy': return void runPurchase(false);
+      case 'switch': return confirmSwitch();
+      case 'manage': return void manageSubscription();
+      case 'manage_elsewhere': return explainManageElsewhere();
+      case 'unavailable': return;
+    }
+  };
+
   const restorePurchases = async () => {
     if (purchasing) return;
     const user = auth.currentUser;
@@ -130,11 +257,11 @@ export default function PlansScreen({ navigation, route }: any) {
       const outcome = await restoreForUser(user.uid);
       switch (outcome.status) {
         case 'restored':
-          await refreshSubscription(outcome.customerInfo);
+          await showCustomer(outcome.customerInfo);
           done('Purchase restored', 'Your SpineFit subscription is active.');
           break;
         case 'nothing_to_restore':
-          await refreshSubscription(outcome.customerInfo);
+          await showCustomer(outcome.customerInfo);
           Alert.alert('No subscription found', 'There is no active subscription to restore for this store account.');
           break;
         case 'not_linked':
@@ -163,7 +290,11 @@ export default function PlansScreen({ navigation, route }: any) {
         <Text style={[styles.title, { color: ink }]}>Care for your{ '\n' }spine, every day.</Text>
         <View style={[styles.trialNotice, { backgroundColor: theme.dark ? '#FFFFFF18' : '#FFFFFFB8', borderColor: theme.dark ? '#FFFFFF30' : '#E9D9EF' }]}>
           <Ionicons name="card-outline" size={18} color={ink} />
-          <Text style={[styles.trialText, { color: ink }]}>Choose a plan. Payment is handled by Google Play and you can cancel anytime.</Text>
+          <Text style={[styles.trialText, { color: ink }]}>
+            {current
+              ? `Your ${currentPlanName ?? 'SpineFit'} plan is active${currentEnds ? ` and ${current.willRenew ? 'renews' : 'ends'} on ${currentEnds}` : ''}.${current.isSandbox ? ' (Test purchase)' : ''}`
+              : 'Choose a plan. Payment is handled by Google Play and you can cancel anytime.'}
+          </Text>
         </View>
         <View style={{ height: Math.min(90, Math.max(54, height * 0.08)) }} />
 
@@ -181,7 +312,9 @@ export default function PlansScreen({ navigation, route }: any) {
                 <View style={styles.planDetails}>
                   <Text style={[styles.planName, { color: cardText }]}>{plan.name}</Text>
                   <Text style={[styles.planHint, { color: mutedCardText }]}>
-                    {product ? `Billed ${period ?? 'per period'} · ${product.currencyCode}` : loading ? ' ' : 'Not available right now'}
+                    {product
+                      ? `${currentPlan === plan.id ? 'Current plan' : `Billed ${period ?? 'per period'}`} · ${product.currencyCode}`
+                      : loading ? ' ' : 'Not available right now'}
                   </Text>
                 </View>
                 <View style={styles.priceBlock}>
@@ -193,12 +326,14 @@ export default function PlansScreen({ navigation, route }: any) {
           })}
         </View>
         {!!billingError && <Text style={[styles.billingMessage, { color: muted }]}>{billingError}</Text>}
-        <Pressable onPress={buySelectedPlan} disabled={!selectedPackage || loading || purchasing} style={[styles.ctaWrap, { opacity: selectedPackage && !loading && !purchasing ? 1 : 0.55 }]}>
+        <Pressable onPress={onCheckout} disabled={action === 'unavailable' || loading || purchasing} style={[styles.ctaWrap, { opacity: action !== 'unavailable' && !loading && !purchasing ? 1 : 0.55 }]}>
           <LinearGradient colors={theme.dark ? ['#173E84', '#123775'] : ['#173C7A', '#123675']} style={styles.cta}>
-            {purchasing ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.ctaText}>{signedInUser ? 'Continue to checkout' : 'Sign in to subscribe'}</Text>}
+            {purchasing ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.ctaText}>{ctaLabel}</Text>}
           </LinearGradient>
         </Pressable>
-        <Text style={styles.renewal}>{selectedPackage
+        <Text style={styles.renewal}>{action === 'manage' && current
+          ? `${current.willRenew ? 'Renews' : 'Ends'}${currentEnds ? ` on ${currentEnds}` : ''}. Manage or cancel it in ${storeName(current.store)}.`
+          : selectedPackage
           ? usingTestStore()
             ? `RevenueCat Test Store: ${selectedPackage.product.priceString} ${selectedPeriod ?? ''}. No real payment is taken.`
             : `${selectedPackage.product.priceString} ${selectedPeriod ?? ''} through Google Play. Renews automatically until cancelled.`

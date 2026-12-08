@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
-import Purchases, { CustomerInfo, PurchasesEntitlementInfo, PurchasesPackage } from 'react-native-purchases';
+import Purchases, { CustomerInfo, PurchasesEntitlementInfo, PurchasesPackage, StoreProductChangeInfo } from 'react-native-purchases';
 import { REVENUECAT_ENTITLEMENT_ID, REVENUECAT_GOOGLE_PLAY_KEY, REVENUECAT_TEST_STORE_KEY } from '../config';
+import { entitlementMatchesProduct, subscriptionProductId } from './subscriptionPlans';
 
 let configured = false;
 
@@ -95,18 +96,28 @@ export function customerInfoForUser(uid: string): Promise<CustomerInfo | null> {
   });
 }
 
-export async function hasActiveRevenueCatEntitlement(uid: string) {
-  const customerInfo = await customerInfoForUser(uid);
-  return customerInfo ? hasEntitlement(customerInfo) : false;
-}
-
 export type PurchaseOutcome =
   | { status: 'success'; customerInfo: CustomerInfo }
   | { status: 'not_entitled'; customerInfo: CustomerInfo }
   | { status: 'pending' }
   | { status: 'cancelled' }
   | { status: 'not_linked' }
+  // Already subscribed: these never open the store.
+  | { status: 'already_subscribed'; customerInfo: CustomerInfo }
+  | { status: 'switch_required'; customerInfo: CustomerInfo }
+  | { status: 'manage_elsewhere'; customerInfo: CustomerInfo }
   | { status: 'failed'; message: string };
+
+/**
+ * Whether an active subscription can be replaced from this app. Google Play
+ * replaces a subscription (another base plan of fineurspine_premium, or another
+ * subscription) through its replacement flow. The RevenueCat Test Store in Expo
+ * Go ignores replacement information, and App Store or web subscriptions can't
+ * be replaced through Google Play, so those are managed in their own store.
+ */
+export function canSwitchInPlace(entitlement: PurchasesEntitlementInfo) {
+  return Platform.OS === 'android' && !usingTestStore() && entitlement.store === 'PLAY_STORE';
+}
 
 export type RestoreOutcome =
   | { status: 'restored'; customerInfo: CustomerInfo }
@@ -121,12 +132,42 @@ function purchaseError(error: any): PurchaseOutcome {
   return { status: 'failed', message: error?.message ?? 'Please try again.' };
 }
 
-/** Buys a package for the signed-in Firebase UID. Never runs while RevenueCat is on another ID. */
-export function purchaseForUser(uid: string, pkg: PurchasesPackage): Promise<PurchaseOutcome> {
+/**
+ * Buys a package for the signed-in Firebase UID. Never runs while RevenueCat is
+ * on another ID, and never starts a second, independent subscription: an
+ * existing fineurspine_fitness subscription is either the same plan
+ * (already_subscribed), replaced in place on Google Play once the user has
+ * confirmed (switch_required → confirmedSwitch), or managed in its own store.
+ */
+export function purchaseForUser(
+  uid: string,
+  pkg: PurchasesPackage,
+  options: { confirmedSwitch?: boolean } = {},
+): Promise<PurchaseOutcome> {
   return serial(async (): Promise<PurchaseOutcome> => {
     if (!(await linkNow(uid))) return { status: 'not_linked' };
+    let before: CustomerInfo;
     try {
-      const { customerInfo } = await Purchases.purchasePackage(pkg);
+      before = await Purchases.getCustomerInfo();
+    } catch (error: any) {
+      // Without the current state a purchase could duplicate a subscription.
+      return { status: 'failed', message: 'Could not check your current subscription. Please try again.' };
+    }
+    const current = activeEntitlement(before);
+    let productChangeInfo: StoreProductChangeInfo | null = null;
+    if (current) {
+      if (entitlementMatchesProduct(current, pkg.product.identifier)) return { status: 'already_subscribed', customerInfo: before };
+      if (!canSwitchInPlace(current)) return { status: 'manage_elsewhere', customerInfo: before };
+      if (!options.confirmedSwitch) return { status: 'switch_required', customerInfo: before };
+      productChangeInfo = {
+        oldProductIdentifier: subscriptionProductId(current.productIdentifier),
+        // Immediate change; the unused value of the old plan is credited as time
+        // on the new one. Works for both longer and shorter billing periods.
+        replacementMode: Purchases.STORE_REPLACEMENT_MODE.WITH_TIME_PRORATION,
+      };
+    }
+    try {
+      const { customerInfo } = await Purchases.purchasePackage(pkg, null, productChangeInfo);
       return hasEntitlement(customerInfo)
         ? { status: 'success', customerInfo }
         : { status: 'not_entitled', customerInfo };
