@@ -86,9 +86,7 @@ export const Api = {
     api<WaterDay & { message: string }>('POST', `/water-intake?today=${today}`, { day, water_ml }),
 };
 
-// Plans remain local app data until their backend endpoint is available.
 export type Tip = { id: string; title: string; summary: string; image: string; readMin: number; tag: string; ago: string };
-export type Plan = { id: string; name: string; price: string; period: string; features: string[] };
 
 const TIPS: Tip[] = [1, 2].map(i => ({
   id: String(i),
@@ -100,13 +98,6 @@ const TIPS: Tip[] = [1, 2].map(i => ({
   image: `https://picsum.photos/seed/tip${i}/600/360`,
 }));
 
-const PLANS: Plan[] = [
-  { id: 'free', name: 'Free', price: '₹0', period: 'forever', features: ['Limited sessions', 'Wellness tips'] },
-  { id: 'monthly', name: 'Pro Monthly', price: '₹299', period: '/month', features: ['All sessions', 'Tracker & reminders', 'Favourites sync'] },
-  { id: 'yearly', name: 'Pro Yearly', price: '₹1,999', period: '/year', features: ['Everything in Pro', 'Save 45%', 'Priority specialist tips'] },
-];
-
 export const ContentApi = {
   tips: async () => TIPS,
-  plans: async () => PLANS,
 };

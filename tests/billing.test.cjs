@@ -164,6 +164,8 @@ test('all four packages map to the four plans, in both stores', () => {
 test('the source has no hardcoded INR prices or exact-price checks', () => {
   const screen = fs.readFileSync(require.resolve('../src/screens/PlansScreen.tsx'), 'utf8');
   for (const banned of ['₹', 'amountPaise', "currencyCode === 'INR'"]) assert.ok(!screen.includes(banned), banned);
+  const endpoints = fs.readFileSync(require.resolve('../src/api/endpoints.ts'), 'utf8');
+  assert.ok(!endpoints.includes('₹'), 'no prototype price list');
 });
 
 test('an active entitlement is matched to its plan in both stores', () => {
