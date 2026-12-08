@@ -66,6 +66,8 @@ export default function RootNavigator() {
             <Stack.Screen name="Main" component={Tabs} />
             <Stack.Screen name="SessionDetail" component={SessionDetailScreen} />
             <Stack.Screen name="WaterIntake" component={WaterIntakeScreen} options={{ animation: 'slide_from_right' }} />
+            {/* Opened from Profile → Subscription, so signed-in users can view and buy plans. */}
+            <Stack.Screen name="Plans" component={PlansScreen} options={{ presentation: 'modal' }} />
           </>
         ) : token ? (
           <Stack.Screen name="Plans" component={PlansScreen} options={{ presentation: 'modal' }} />

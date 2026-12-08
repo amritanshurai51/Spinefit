@@ -23,7 +23,13 @@ const plans: { id: PlanId; name: string; price: string; amountPaise: number; per
   { id: 'annual', name: 'Annual', price: '₹5,999', amountPaise: 599900, period: 'per year', packageType: 'ANNUAL' },
 ];
 
-export default function PlansScreen({ navigation }: any) {
+// Development builds and Expo Go use the RevenueCat Test Store (see services/revenueCat.ts),
+// whose products are not priced in INR, so the exact-INR check applies to release builds only.
+const USING_TEST_STORE = __DEV__;
+
+export default function PlansScreen({ navigation, route }: any) {
+  // Profile → Subscription opens this screen for a signed-in user who is already in the app.
+  const openedFromProfile = route?.params?.from === 'profile';
   const [sel, setSel] = useState<PlanId>('annual');
   const [planPackages, setPlanPackages] = useState<Partial<Record<PlanId, PurchasesPackage>>>({});
   const [loading, setLoading] = useState(true);
@@ -34,7 +40,8 @@ export default function PlansScreen({ navigation }: any) {
   const { theme } = useTheme();
   const { logoutToLogin, refreshSubscription } = useAuth();
   const close = () => {
-    if (auth.currentUser) void logoutToLogin();
+    if (openedFromProfile) navigation.goBack();
+    else if (auth.currentUser) void logoutToLogin();
     else navigation.replace('Login');
   };
   const ink = theme.dark ? '#F7F9FF' : '#153675';
@@ -44,8 +51,8 @@ export default function PlansScreen({ navigation }: any) {
   const radioBorder = '#D8CBE2';
   const selectedPlan = plans.find(plan => plan.id === sel)!;
   const revenueCatPackage = planPackages[sel];
-  const selectedPackage = revenueCatPackage?.product.currencyCode === 'INR'
-    && Math.round(revenueCatPackage.product.price * 100) === selectedPlan.amountPaise
+  const selectedPackage = revenueCatPackage && (USING_TEST_STORE || (revenueCatPackage.product.currencyCode === 'INR'
+    && Math.round(revenueCatPackage.product.price * 100) === selectedPlan.amountPaise))
     ? revenueCatPackage
     : null;
 
@@ -97,6 +104,7 @@ export default function PlansScreen({ navigation }: any) {
       if (auth.currentUser) {
         const active = await refreshSubscription(customerInfo);
         if (!active) Alert.alert('Subscription not active', 'Please complete a valid subscription to continue.');
+        else if (openedFromProfile) Alert.alert('Subscription active', 'Thank you. Your SpineFit subscription is now active.', [{ text: 'OK', onPress: () => navigation.goBack() }]);
       } else {
         navigation.replace('Signup');
       }
@@ -111,8 +119,10 @@ export default function PlansScreen({ navigation }: any) {
     try {
       const customerInfo = await Purchases.restorePurchases();
       if (Object.keys(customerInfo.entitlements.active).length > 0) {
-        if (auth.currentUser) await refreshSubscription(customerInfo);
-        else navigation.replace('Signup');
+        if (auth.currentUser) {
+          await refreshSubscription(customerInfo);
+          if (openedFromProfile) Alert.alert('Purchase restored', 'Your SpineFit subscription is active.', [{ text: 'OK', onPress: () => navigation.goBack() }]);
+        } else navigation.replace('Signup');
       } else Alert.alert('No subscription found', 'There is no active subscription to restore for this store account.');
     } catch (error: any) {
       Alert.alert('Restore failed', error?.message ?? 'Could not restore purchases. Please try again.');
@@ -164,7 +174,11 @@ export default function PlansScreen({ navigation }: any) {
             {purchasing ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.ctaText}>Continue to checkout</Text>}
           </LinearGradient>
         </Pressable>
-        <Text style={styles.renewal}>{selectedPackage ? `${selectedPlan.price} ${selectedPlan.period} through Google Play. Renews automatically until cancelled.` : `Checkout for this plan will be enabled when its RevenueCat price is configured as ${selectedPlan.price}.`}</Text>
+        <Text style={styles.renewal}>{USING_TEST_STORE
+          ? selectedPackage
+            ? `RevenueCat Test Store: ${selectedPackage.product.priceString} ${selectedPlan.period}. No real payment is taken.`
+            : 'This plan is not in the RevenueCat Test Store offering yet.'
+          : selectedPackage ? `${selectedPlan.price} ${selectedPlan.period} through Google Play. Renews automatically until cancelled.` : `Checkout for this plan will be enabled when its RevenueCat price is configured as ${selectedPlan.price}.`}</Text>
 
         <View style={styles.footerSpacer} />
         <View style={styles.footerLinks}>

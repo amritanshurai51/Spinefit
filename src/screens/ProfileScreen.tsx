@@ -43,7 +43,7 @@ function IconBox({ name }: { name: React.ComponentProps<typeof Ionicons>['name']
 
 export default function ProfileScreen({ navigation }: any) {
   const { theme, setMode } = useTheme();
-  const { profile, user, logout, updateName, deleteAccount } = useAuth();
+  const { profile, user, logout, updateName, deleteAccount, hasSubscription } = useAuth();
   const [settings, setSettings] = useState<ProfileSettings>(DEFAULT_SETTINGS);
   const [timePickerVisible, setTimePickerVisible] = useState(false);
   const [editNameVisible, setEditNameVisible] = useState(false);
@@ -249,6 +249,11 @@ export default function ProfileScreen({ navigation }: any) {
           {row('card-outline', 'Subscription', 'Check your plan and renewal', () => unavailable('Subscription'))}
         </View>
         */}
+
+        {sectionTitle('Subscription')}
+        <View style={{ backgroundColor: NAVY_LIGHT, borderRadius: 17, paddingVertical: 2 }}>
+          {row('card-outline', 'Subscription', hasSubscription ? 'Your subscription is active' : 'View the plans and subscribe', () => navigation.navigate('Plans', { from: 'profile' }))}
+        </View>
 
         {sectionTitle('Notifications')}
         <View style={{ backgroundColor: NAVY_LIGHT, borderRadius: 17, paddingVertical: 2 }}>
