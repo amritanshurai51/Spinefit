@@ -595,3 +595,10 @@ test('a payment problem always leads to Manage subscription, never a new purchas
   assert.equal(plans.checkoutAction({ ...base, signedIn: false }), 'sign_in');
 });
 
+test('the management button says it also cancels, for own-plan and store-managed cases', () => {
+  const screen = fs.readFileSync(require.resolve('../src/screens/PlansScreen.tsx'), 'utf8');
+  assert.match(screen, /manage: 'Manage or cancel subscription'/);
+  assert.match(screen, /manage_elsewhere: 'Manage or cancel subscription'/);
+  assert.ok(!/'Manage subscription'[,\]]/.test(screen.replace("Alert.alert('Manage subscription'", '')), 'no button keeps the old label');
+});
+

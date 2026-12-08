@@ -99,9 +99,9 @@ export default function PlansScreen({ navigation, route }: any) {
     sign_in: 'Sign in to subscribe',
     unavailable: 'Continue to checkout',
     buy: endedSubscription && sel === statusPlan ? 'Subscribe again' : 'Continue to checkout',
-    manage: 'Manage subscription',
+    manage: 'Manage or cancel subscription',
     switch: `Switch to ${selectedName}`,
-    manage_elsewhere: 'Manage subscription',
+    manage_elsewhere: 'Manage or cancel subscription',
   }[action];
 
   // A subscriber (or a former one) starts on their own plan.
@@ -194,7 +194,7 @@ export default function PlansScreen({ navigation, route }: any) {
       : `Your current subscription was bought in ${storeName(entitlement?.store)}. Please change your plan there.`;
     Alert.alert('Change plan', message, [
       { text: 'Close', style: 'cancel' },
-      { text: 'Manage subscription', onPress: () => { void manageSubscription(info); } },
+      { text: 'Manage or cancel subscription', onPress: () => { void manageSubscription(info); } },
     ]);
   };
 
@@ -367,7 +367,7 @@ export default function PlansScreen({ navigation, route }: any) {
         </Pressable>
         <Text style={styles.renewal}>{action === 'manage' && status.state !== 'none'
           ? status.state === 'billing_issue'
-            ? `Tap Manage subscription to update your payment method in ${storeName(status.store)}.`
+            ? `Tap Manage or cancel subscription to update your payment method in ${storeName(status.store)}.`
             : status.store === 'TEST_STORE'
               ? 'RevenueCat Test Store purchase. No real payment is taken.'
               : `Your renewal price and payment details are in ${storeName(status.store)}, where you can also cancel.`
