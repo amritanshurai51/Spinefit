@@ -194,7 +194,8 @@ export default function PlansScreen({ navigation, route }: any) {
       : `Your current subscription was bought in ${storeName(entitlement?.store)}. Please change your plan there.`;
     Alert.alert('Change plan', message, [
       { text: 'Close', style: 'cancel' },
-      { text: 'Manage or cancel subscription', onPress: () => { void manageSubscription(info); } },
+      // Android dialog buttons are short and upper-case: keep the label brief.
+      { text: 'Manage or cancel', onPress: () => { void manageSubscription(info); } },
     ]);
   };
 

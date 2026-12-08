@@ -704,3 +704,10 @@ test('background subscription work is never fire-and-forget without error handli
   }
 });
 
+test('dialog buttons on the plans screen are short enough for Android dialogs', () => {
+  const screen = fs.readFileSync(require.resolve('../src/screens/PlansScreen.tsx'), 'utf8');
+  const labels = [...screen.matchAll(/\{ text: '([^']+)'/g)].map(match => match[1]);
+  assert.ok(labels.includes('Manage or cancel'), 'the Change plan dialog offers Manage or cancel');
+  for (const label of labels) assert.ok(label.length <= 18, `dialog button "${label}" is too long for an Android dialog`);
+});
+
