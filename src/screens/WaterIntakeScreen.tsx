@@ -1,5 +1,6 @@
-import React from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+﻿import React from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { showAppAlert } from '../components/AppAlert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -42,7 +43,7 @@ export default function WaterIntakeScreen({ navigation }: any) {
           {current >= goal ? <Text style={[styles.goalMessage, { color: theme.primary }]}>Goal reached! Great job staying hydrated.</Text> : <Text style={[styles.goalMessage, { color: muted }]}>{((goal - current) / 1000).toFixed(2)} L left to reach your goal</Text>}
         </View>
 
-        {loading ? <View style={styles.loading}><ActivityIndicator color={theme.primary} /><Text style={{ color: muted, fontSize: 12, marginLeft: 8 }}>Loading your water history…</Text></View> : null}
+        {loading ? <View style={styles.loading}><ActivityIndicator color={theme.primary} /><Text style={{ color: muted, fontSize: 12, marginLeft: 8 }}>Loading your water historyâ€¦</Text></View> : null}
         {error ? <Text accessibilityRole="alert" style={[styles.error, { color: theme.dark ? '#FFB4AB' : '#B42318' }]}>{error}</Text> : null}
 
         <View style={styles.actions}>
@@ -59,9 +60,9 @@ export default function WaterIntakeScreen({ navigation }: any) {
           <Text style={[styles.resetText, { color: muted }]}>Reset today</Text>
         </Pressable>
         <Pressable accessibilityRole="button" disabled={!dirty || saving} onPress={() => void save().then(ok => {
-          if (ok) Alert.alert('Saved', 'Today\'s water intake was saved to your account.');
+          if (ok) showAppAlert('Saved', 'Today\'s water intake was saved to your account.');
         })} style={[styles.saveButton, { backgroundColor: dirty ? theme.primary : '#8796B3', opacity: saving ? 0.7 : 1 }]}>
-          <Text style={styles.saveText}>{saving ? 'Saving…' : dirty ? 'Save water intake' : 'All changes saved'}</Text>
+          <Text style={styles.saveText}>{saving ? 'Savingâ€¦' : dirty ? 'Save water intake' : 'All changes saved'}</Text>
         </Pressable>
       </ScrollView>
       </SafeAreaView>

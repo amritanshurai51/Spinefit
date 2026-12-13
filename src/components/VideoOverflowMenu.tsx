@@ -1,9 +1,11 @@
 import React from 'react';
-import { Alert, Pressable } from 'react-native';
+import { Pressable } from 'react-native';
+import { showAppAlert } from './AppAlert';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { HomeVideo } from '../api/endpoints';
 import { useTheme } from '../theme/ThemeContext';
+import { promptVideoDownload } from './videoDownloadPrompt';
 
 const QUEUE_STORAGE_KEY = 'spinefit_video_queue';
 
@@ -17,17 +19,17 @@ export default function VideoOverflowMenu({ video }: { video: HomeVideo }) {
       if (!queue.some(item => item.video_id === video.video_id)) {
         await AsyncStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify([...queue, video]));
       }
-      Alert.alert('Added to queue', `${video.title} is in your video queue.`);
+      showAppAlert('Added to queue', `${video.title} is in your video queue.`);
     } catch {
-      Alert.alert('Could not add to queue', 'Please try again.');
+      showAppAlert('Could not add to queue', 'Please try again.');
     }
   };
 
-  const showActions = () => Alert.alert(video.title, 'Choose an action', [
+  const showActions = () => showAppAlert(video.title, 'Choose an action', [
     { text: 'Add to queue', onPress: () => { void addToQueue(); } },
     {
       text: 'Download',
-      onPress: () => Alert.alert('Download unavailable', 'This video is currently provided as a streaming playlist. Offline downloads are not configured yet.'),
+      onPress: () => { void promptVideoDownload(video); },
     },
     { text: 'Cancel', style: 'cancel' },
   ]);

@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+﻿import React, { useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { showAppAlert } from '../components/AppAlert';
 import { Ionicons } from '@expo/vector-icons';
 import { SvgXml } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -50,7 +51,7 @@ export default function FavouritesScreen({ navigation }: Props) {
   const clearSaved = () => {
     const count = isVideos ? ids.length : tipItems.length;
     if (!count) return;
-    Alert.alert('Clear saved items?', `Remove all ${isVideos ? 'saved videos' : 'saved wellness tips'}?`, [
+    showAppAlert('Clear saved items?', `Remove all ${isVideos ? 'saved videos' : 'saved wellness tips'}?`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Clear', style: 'destructive', onPress: isVideos ? clearVideos : clearTips },
     ]);
@@ -72,7 +73,7 @@ export default function FavouritesScreen({ navigation }: Props) {
         <Text style={[styles.eyebrow, { color: theme.dark ? '#F4A9F0' : '#1B2560' }]}>YOUR COLLECTION</Text>
         <Text style={[styles.heading, { color: theme.text }]}>Everything you{ '\n'}<Text style={styles.headingAccent}>keep</Text>, in one place</Text>
         <View style={styles.summaryRow}>
-          <Text style={[styles.summary, { color: theme.subtext, fontWeight: '500' }]}><Text style={{ fontWeight: '600' }}>{ids.length}</Text> videos · <Text style={{ fontWeight: '600' }}>{totalMinutes}</Text> min of guided movement</Text>
+          <Text style={[styles.summary, { color: theme.subtext, fontWeight: '500' }]}><Text style={{ fontWeight: '600' }}>{ids.length}</Text> videos Â· <Text style={{ fontWeight: '600' }}>{totalMinutes}</Text> min of guided movement</Text>
           <Pressable onPress={clearSaved} hitSlop={8}>
             <Text style={styles.clearText}>Clear all</Text>
           </Pressable>

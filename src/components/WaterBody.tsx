@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import { AccessibilityInfo, LayoutChangeEvent, StyleSheet, View } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -11,98 +11,17 @@ import Animated, {
 import Svg, { ClipPath, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { Text } from './Typography';
 import { useTheme } from '../theme/ThemeContext';
+import { HUMAN_BODY_PATH } from '../assets/humanBodyPath';
 
-const BODY_WIDTH = 200;
+const BODY_WIDTH = 150;
 const BODY_HEIGHT = 365;
-const VIEWBOX_WIDTH = 150;
-const VIEWBOX_HEIGHT = 290;
+const VIEWBOX_WIDTH = 237.06;
+const VIEWBOX_HEIGHT = 611.73;
 const WAVE_AMPLITUDE = 4;
 // Set to true temporarily to see layout bounds and print the component's measured size.
 const DEBUG_WATER_BODY = false;
 
-/* ------------------------------------------------------------------ */
-/* Body silhouette                                                     */
-/* Only the RIGHT half is described below. The left half is generated  */
-/* by mirroring it around x = 75, so the figure is always perfectly    */
-/* symmetric and smooth (no hand-drawn left/right mismatch).           */
-/* ------------------------------------------------------------------ */
-type Pt = [number, number];
-type Segment = { to: Pt; c1?: Pt; c2?: Pt };
-
-const curve = (x1: number, y1: number, x2: number, y2: number, x: number, y: number): Segment => ({
-  c1: [x1, y1],
-  c2: [x2, y2],
-  to: [x, y],
-});
-const line = (x: number, y: number): Segment => ({ to: [x, y] });
-
-// Starts at the top of the head and ends at the crotch, both on the centre line (x = 75).
-const BODY_START: Pt = [75, 4];
-const RIGHT_HALF: Segment[] = [
-  // Head
-  curve(83, 4, 89.5, 10, 89.5, 21),
-  curve(89.5, 29, 86, 35, 81, 38),
-  // Neck
-  line(81, 48),
-  // Shoulder and upper arm (outer edge)
-  curve(90, 50, 100, 52, 108, 56),
-  curve(115, 58, 119, 64, 119, 72),
-  curve(120, 92, 122, 106, 124, 122),
-  // Forearm and hand
-  curve(125.5, 136, 127.5, 152, 129, 166),
-  curve(130.5, 172, 132, 180, 130.5, 186),
-  curve(128.5, 191, 122.5, 191, 122, 186),
-  // Inner arm back up to the armpit
-  curve(121.5, 178, 121, 170, 120, 164),
-  curve(117.5, 148, 113, 128, 110, 112),
-  curve(108, 100, 106, 92, 104, 84),
-  // Torso: ribcage, waist, hip
-  curve(104, 98, 99, 112, 98, 128),
-  curve(98, 138, 104, 146, 104, 158),
-  // Outer leg: thigh, knee, calf, ankle
-  curve(105, 176, 103, 196, 100, 212),
-  curve(98.5, 224, 103, 234, 103, 246),
-  curve(103, 256, 98.5, 264, 96.5, 272),
-  // Foot
-  curve(96.5, 277, 100, 279, 105, 281.5),
-  curve(109, 283, 108.5, 288, 103, 288),
-  line(89, 288),
-  curve(85, 288, 85.5, 283, 86.5, 279),
-  curve(86.5, 276, 86.5, 273, 87.5, 270),
-  // Inner leg back up to the crotch
-  curve(88.5, 260, 90, 250, 88.5, 242),
-  curve(87.5, 232, 86.5, 222, 86.5, 212),
-  curve(86, 196, 82, 182, 78, 170),
-  curve(77, 166, 75.5, 164, 75, 164),
-];
-
-const mirror = ([x, y]: Pt): Pt => [VIEWBOX_WIDTH - x, y];
-const fmt = ([x, y]: Pt) => `${x} ${y}`;
-
-function buildBodyPath(): string {
-  // Start point of every segment (needed to walk the path backwards for the left half).
-  const starts: Pt[] = [BODY_START];
-  RIGHT_HALF.forEach(segment => starts.push(segment.to));
-
-  let d = `M${fmt(BODY_START)}`;
-  RIGHT_HALF.forEach(segment => {
-    d += segment.c1 && segment.c2
-      ? ` C${fmt(segment.c1)} ${fmt(segment.c2)} ${fmt(segment.to)}`
-      : ` L${fmt(segment.to)}`;
-  });
-
-  // Left half = mirrored right half, traversed in reverse (control points swap order).
-  for (let i = RIGHT_HALF.length - 1; i >= 0; i -= 1) {
-    const segment = RIGHT_HALF[i];
-    const target = mirror(starts[i]);
-    d += segment.c1 && segment.c2
-      ? ` C${fmt(mirror(segment.c2))} ${fmt(mirror(segment.c1))} ${fmt(target)}`
-      : ` L${fmt(target)}`;
-  }
-  return `${d} Z`;
-}
-
-const BODY_PATH = buildBodyPath();
+const BODY_PATH = HUMAN_BODY_PATH;
 
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -210,7 +129,7 @@ export function WaterBody({ current, goal, reducedMotion }: WaterBodyProps) {
           </ClipPath>
         </Defs>
 
-        <Path d={BODY_PATH} fill={theme.dark ? '#455171' : '#E3EAF6'} />
+        <Path d={BODY_PATH} fill={theme.dark ? '#455171' : '#9CD9E1'} />
         <G clipPath="url(#waterBodyClip)">
           <AnimatedRect
             animatedProps={fillProps}
@@ -228,7 +147,7 @@ export function WaterBody({ current, goal, reducedMotion }: WaterBodyProps) {
         <Path
           d={BODY_PATH}
           fill="none"
-          stroke={theme.dark ? '#8FDFFF' : '#1685CE'}
+          stroke={theme.dark ? '#8FDFFF' : '#59B7C3'}
           strokeWidth="1.45"
           strokeLinejoin="round"
         />

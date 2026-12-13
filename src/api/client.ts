@@ -37,7 +37,9 @@ export async function api<T = any>(method: string, path: string, body?: any): Pr
     try {
       let response = await send(false);
       let data: any = await response.json().catch(() => ({}));
-      if (response.status === 401 && data.code === 'token_expired') {
+      // Refresh once for any unauthorized response. Some backend deployments
+      // return a generic 401 for an expired ID token instead of `token_expired`.
+      if (response.status === 401) {
         response = await send(true);
         data = await response.json().catch(() => ({}));
       }

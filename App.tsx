@@ -8,11 +8,12 @@ import { AuthProvider } from './src/store/AuthContext';
 import { ContentProvider } from './src/store/ContentContext';
 import { FavouritesProvider } from './src/store/FavouritesContext';
 import { WaterIntakeProvider } from './src/store/useWaterIntake';
+import { AppAlertHost } from './src/components/AppAlert';
 import RootNavigator from './src/navigation/RootNavigator';
 
 function Inner() {
   const { theme } = useTheme();
-  return (<><StatusBar style={theme.dark ? 'light' : 'dark'} /><RootNavigator /></>);
+  return (<><StatusBar style={theme.dark ? 'light' : 'dark'} /><RootNavigator /><AppAlertHost /></>);
 }
 export default function App() {
   const [fontsLoaded] = useFonts({

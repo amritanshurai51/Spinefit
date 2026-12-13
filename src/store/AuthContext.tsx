@@ -19,6 +19,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [fbUser, setFbUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [hasSubscription, setHasSubscription] = useState(false);
+  const [developmentPaywallBypass, setDevelopmentPaywallBypass] = useState(false);
   const [forceLogin, setForceLogin] = useState(false);
   const registering = useRef(false);
   const googleLoginInProgress = useRef(false);
@@ -79,9 +80,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   const resetPassword = (email: string) => sendPasswordResetEmail(auth, email);
-  const logout = () => signOut(auth);
+  const logout = () => {
+    setDevelopmentPaywallBypass(false);
+    return signOut(auth);
+  };
   const logoutToLogin = async () => {
     setForceLogin(true);
+    setDevelopmentPaywallBypass(false);
     await signOut(auth);
   };
   const updateName = async (name: string) => setProfile(await Api.setName(name));
@@ -92,6 +97,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       : await hasActiveRevenueCatEntitlement();
     setHasSubscription(active);
     return active;
+  };
+
+  const skipSubscriptionForDevelopment = () => {
+    if (__DEV__) setDevelopmentPaywallBypass(true);
   };
 
   const deleteAccount = async () => {
@@ -110,7 +119,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     <Ctx.Provider value={{
       loading,
       token: fbUser ? fbUser.uid : null,
-      hasSubscription,
+      hasSubscription: hasSubscription || (__DEV__ && developmentPaywallBypass),
       forceLogin,
       user: fbUser,
       profile,
@@ -121,6 +130,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       logout,
       logoutToLogin,
       refreshSubscription,
+      skipSubscriptionForDevelopment,
       updateName,
       deleteAccount,
     }}>

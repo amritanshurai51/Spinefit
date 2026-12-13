@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Linking, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+﻿import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, Linking, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import { showAppAlert } from '../components/AppAlert';
 import { Ionicons } from '@expo/vector-icons';
 import { useAndroidSteps } from '../hooks/useAndroidSteps';
 import { Circle, Svg, SvgXml } from 'react-native-svg';
@@ -23,7 +24,7 @@ const STEP_GOAL = 8000;
 const WATER_SETTINGS_KEY = 'water-intake-settings';
 
 const REMINDERS = [
-  { key: 'steps', icon: 'walk', title: 'Step goal check-in', subtitle: 'Every 2 hours, 9am–6pm' },
+  { key: 'steps', icon: 'walk', title: 'Step goal check-in', subtitle: 'Every 2 hours, 9amâ€“6pm' },
   { key: 'water', icon: 'water', title: 'Water reminder', subtitle: 'Every 90 minutes' },
   { key: 'exercise', icon: 'time-outline', title: 'Daily exercise reminder', subtitle: 'A nudge to do your routine' },
 ];
@@ -98,7 +99,7 @@ export default function TrackerScreen() {
   const stepPercent = Math.min(100, Math.round((displayedSteps / STEP_GOAL) * 100));
   const androidStepsConnected = Platform.OS !== 'android' || androidSteps.hasPermission;
   const waterPercent = Math.min(100, Math.round((todayWater / dailyGoalMl) * 100));
-  const weekLabel = `${weekDates(today)[0].toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${today.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+  const weekLabel = `${weekDates(today)[0].toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} â€“ ${today.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
 
   const loadStepWeek = useCallback(async () => {
     try {
@@ -315,9 +316,9 @@ export default function TrackerScreen() {
       }
       await reloadWater();
       setEditingWaterHistory(false);
-      Alert.alert('Saved', 'Your water intake history was updated.');
+      showAppAlert('Saved', 'Your water intake history was updated.');
     } catch (error: any) {
-      Alert.alert('Could not save', error?.detail ?? error?.message ?? 'Please try again. The server may only allow edits for the last three days.');
+      showAppAlert('Could not save', error?.detail ?? error?.message ?? 'Please try again. The server may only allow edits for the last three days.');
     } finally {
       setSavingWaterHistory(false);
     }
@@ -327,7 +328,7 @@ export default function TrackerScreen() {
     try {
       await setReminder(key, enabled);
     } catch (error: any) {
-      Alert.alert('Reminder not updated', error?.message ?? 'Could not schedule this reminder. Check notification permissions and try again.');
+      showAppAlert('Reminder not updated', error?.message ?? 'Could not schedule this reminder. Check notification permissions and try again.');
       return;
     }
     const next = { ...reminderEnabled, [key]: enabled };
@@ -450,7 +451,7 @@ export default function TrackerScreen() {
             </Pressable>
             <Pressable onPress={retrySteps} disabled={androidSteps.loading} style={syncPill}>
               {androidSteps.loading ? <ActivityIndicator size="small" color="#fff" /> : <Ionicons name="sync-outline" size={13} color="#fff" />}
-              <Text style={{ color: '#fff', fontSize: 11.73, marginLeft: 4 }}>{androidSteps.loading ? 'Syncing…' : 'Sync now'}</Text>
+              <Text style={{ color: '#fff', fontSize: 11.73, marginLeft: 4 }}>{androidSteps.loading ? 'Syncingâ€¦' : 'Sync now'}</Text>
             </Pressable>
           </>
         )}
@@ -458,7 +459,7 @@ export default function TrackerScreen() {
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 19, marginBottom: 7 }}>
         <Pressable onPress={() => setView('water')}><Text style={{ color: theme.text, fontSize: 17, fontWeight: '800' }}>Water Intake</Text></Pressable>
-        <Pressable disabled={savingWater || !waterDirty} onPress={() => void saveWater().then(ok => { if (ok) Alert.alert('Saved', 'Today\'s water intake was saved to your account.'); })} style={{ minWidth: 62, minHeight: 32, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderRadius: 16, backgroundColor: savingWater || !waterDirty ? '#A7B2C8' : navy }}><Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>{savingWater ? 'Saving…' : 'Save'}</Text></Pressable>
+        <Pressable disabled={savingWater || !waterDirty} onPress={() => void saveWater().then(ok => { if (ok) showAppAlert('Saved', 'Today\'s water intake was saved to your account.'); })} style={{ minWidth: 62, minHeight: 32, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderRadius: 16, backgroundColor: savingWater || !waterDirty ? '#A7B2C8' : navy }}><Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>{savingWater ? 'Savingâ€¦' : 'Save'}</Text></Pressable>
       </View>
       <LinearGradient colors={panel} style={dashboardCard}>
         <Pressable onPress={() => setView('water')} style={{ flexDirection: 'row', alignItems: 'center', paddingRight: 25, position: 'relative' }}>
@@ -492,7 +493,7 @@ export default function TrackerScreen() {
             <ReminderToggle value={!!reminderEnabled[reminder.key]} onValueChange={enabled => void toggleReminder(reminder.key, enabled)} />
           </View>
         ))}
-        <View style={{ flexDirection: 'row', alignItems: 'center', paddingTop: 7 }}><View style={reminderIcon}><Ionicons name="moon-outline" size={20} color="#F1D0F6" /></View><View style={{ marginLeft: 10 }}><Text style={{ color: '#fff', fontSize: 14.28, fontWeight: '600' }}>Quiet hours</Text><Text style={{ color: mutedOnPanel, fontSize: 12.24, marginTop: 2, marginBottom: 10 }}>No reminders 9 PM – 7 AM</Text></View></View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingTop: 7 }}><View style={reminderIcon}><Ionicons name="moon-outline" size={20} color="#F1D0F6" /></View><View style={{ marginLeft: 10 }}><Text style={{ color: '#fff', fontSize: 14.28, fontWeight: '600' }}>Quiet hours</Text><Text style={{ color: mutedOnPanel, fontSize: 12.24, marginTop: 2, marginBottom: 10 }}>No reminders 9 PM â€“ 7 AM</Text></View></View>
       </LinearGradient>
     </>
   );
@@ -516,7 +517,7 @@ export default function TrackerScreen() {
         {progressRing(stepPercent, 140, '#E5B900', <View style={{ alignItems: 'center' }}><Ionicons name="walk" size={25} color={navy} /><Text style={{ color: navy, fontSize: 19.33, fontWeight: '800', marginTop: 2 }}>{stepPercent}%</Text><Text style={{ color: '#62739B', fontSize: 12.24 }}>of goal</Text></View>)}
         <Text style={{ color: '#344F85', fontSize: 32, fontWeight: '700', marginTop: 17 }}>{displayedSteps.toLocaleString()}</Text>
         <Text style={{ color: '#536A99', fontSize: 18 }}>{Math.max(0, STEP_GOAL - displayedSteps).toLocaleString()} to go</Text>
-        <Pressable onPress={retrySteps} disabled={androidSteps.loading} style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.8)', paddingVertical: 9, paddingHorizontal: 15, marginTop: 11 }}>{androidSteps.loading ? <ActivityIndicator size="small" color={navy} /> : <Ionicons name="sync-outline" size={14} color={navy} />}<Text style={{ color: navy, fontSize: 11.73, marginLeft: 5 }}>{androidSteps.loading ? 'Syncing…' : 'Sync now'}</Text></Pressable>
+        <Pressable onPress={retrySteps} disabled={androidSteps.loading} style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.8)', paddingVertical: 9, paddingHorizontal: 15, marginTop: 11 }}>{androidSteps.loading ? <ActivityIndicator size="small" color={navy} /> : <Ionicons name="sync-outline" size={14} color={navy} />}<Text style={{ color: navy, fontSize: 11.73, marginLeft: 5 }}>{androidSteps.loading ? 'Syncingâ€¦' : 'Sync now'}</Text></Pressable>
         <Text style={{ color: theme.subtext, fontSize: 14, marginTop: 12 }}>
           {Platform.OS === 'android' && androidSteps.lastSynced
             ? `Last synced at ${androidSteps.lastSynced.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
@@ -535,7 +536,7 @@ export default function TrackerScreen() {
         </View>
         <View style={{ marginTop: 10, borderTopWidth: 1, borderStyle: 'dashed', borderColor: '#ffffff44' }} />
         {stepChart(displayedStepWeek)}
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 }}><Text style={legendText}><Text style={{ color: '#F2B6F1' }}>■</Text> Goal progress</Text><Text style={legendText}><Text style={{ color: '#F2D486' }}>■</Text> Today</Text><Text style={legendText}>Goal 8,000</Text></View>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 }}><Text style={legendText}><Text style={{ color: '#F2B6F1' }}>â– </Text> Goal progress</Text><Text style={legendText}><Text style={{ color: '#F2D486' }}>â– </Text> Today</Text><Text style={legendText}>Goal 8,000</Text></View>
       </LinearGradient>
       </>}
     </>
@@ -543,7 +544,7 @@ export default function TrackerScreen() {
 
   const renderWater = () => (
     <>
-      <DetailHeader title="Water intake" onBack={() => setView('dashboard')} action={<Pressable disabled={savingWater || !waterDirty} onPress={() => void saveWater().then(ok => { if (ok) Alert.alert('Saved', 'Today\'s water intake was saved to your account.'); })} style={{ minWidth: 62, minHeight: 32, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderRadius: 16, backgroundColor: savingWater || !waterDirty ? '#A7B2C8' : navy }}><Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>{savingWater ? 'Saving…' : 'Save'}</Text></Pressable>} />
+      <DetailHeader title="Water intake" onBack={() => setView('dashboard')} action={<Pressable disabled={savingWater || !waterDirty} onPress={() => void saveWater().then(ok => { if (ok) showAppAlert('Saved', 'Today\'s water intake was saved to your account.'); })} style={{ minWidth: 62, minHeight: 32, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderRadius: 16, backgroundColor: savingWater || !waterDirty ? '#A7B2C8' : navy }}><Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>{savingWater ? 'Savingâ€¦' : 'Save'}</Text></Pressable>} />
       <View style={{ marginTop: 18, marginBottom: 22 }}>
         <WaterBody current={todayWater} goal={dailyGoalMl} />
       </View>
@@ -560,7 +561,7 @@ export default function TrackerScreen() {
           {[300, 400, 500].map(size => <Pressable key={size} onPress={() => setDraftGlassSize(size)} style={{ flex: 1, height: 58, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: draftGlassSize === size ? '#F4B4EE' : 'rgba(255,255,255,0.09)', borderWidth: 1, borderColor: draftGlassSize === size ? '#F4B4EE' : 'rgba(255,255,255,0.26)' }}><WaterMugIcon size={19} color={draftGlassSize === size ? '#123B82' : '#66D5FA'} /><Text style={{ color: draftGlassSize === size ? '#162657' : '#fff', fontSize: 14, fontWeight: '700', marginTop: 2 }}>{size} ml</Text></Pressable>)}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18 }}>
-          <View><Text style={{ color: '#fff', fontSize: 14, fontWeight: '700' }}>Daily goal</Text><Text style={{ color: mutedOnPanel, fontSize: 11, marginTop: 2 }}>Adjust in 300 ml steps · 2–5 L</Text></View>
+          <View><Text style={{ color: '#fff', fontSize: 14, fontWeight: '700' }}>Daily goal</Text><Text style={{ color: mutedOnPanel, fontSize: 11, marginTop: 2 }}>Adjust in 300 ml steps Â· 2â€“5 L</Text></View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
             <Pressable disabled={draftGoalMl <= 2000} onPress={() => setDraftGoalMl(value => Math.max(2000, value - 300))} style={goalAdjust}><Ionicons name="remove" size={19} color="#fff" /></Pressable>
             <Text style={{ color: '#F3B8F1', fontSize: 21, fontWeight: '800', minWidth: 48, textAlign: 'center' }}>{(draftGoalMl / 1000).toFixed(1)} L</Text>
@@ -583,26 +584,26 @@ export default function TrackerScreen() {
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {Array.from({ length: slots }, (_, index) => <Pressable key={index} onPress={() => setHistoryDraft(current => ({ ...current, [day.key]: index < count ? index : index + 1 }))} style={{ width: 34, height: 37, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: index < count ? 'rgba(80,205,248,0.35)' : 'rgba(255,255,255,0.07)', borderWidth: 1, borderColor: index < count ? '#63D2F6' : 'rgba(255,255,255,0.15)' }}><WaterMugIcon size={17} color={index < count ? '#67D7FB' : '#9DADD0'} /></Pressable>)}
             </View>
-            <Text style={{ color: mutedOnPanel, fontSize: 11, marginTop: 6 }}>{count} glasses · {((count * glassSize) / 1000).toFixed(1)} L</Text>
+            <Text style={{ color: mutedOnPanel, fontSize: 11, marginTop: 6 }}>{count} glasses Â· {((count * glassSize) / 1000).toFixed(1)} L</Text>
           </View>;
         })}
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 2 }}>
           <Pressable onPress={beginWaterHistoryEdit} style={{ flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#7894C7' }}><Text style={{ color: '#15346F', fontSize: 12, fontWeight: '800' }}>Redo Water Intake</Text></Pressable>
-          <Pressable disabled={savingWaterHistory} onPress={() => void saveWaterHistory()} style={{ flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: savingWaterHistory ? '#B58BBF' : '#F2B6F1' }}><Text style={{ color: '#182454', fontSize: 12, fontWeight: '800' }}>{savingWaterHistory ? 'Saving…' : 'Save Changes'}</Text></Pressable>
+          <Pressable disabled={savingWaterHistory} onPress={() => void saveWaterHistory()} style={{ flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: savingWaterHistory ? '#B58BBF' : '#F2B6F1' }}><Text style={{ color: '#182454', fontSize: 12, fontWeight: '800' }}>{savingWaterHistory ? 'Savingâ€¦' : 'Save Changes'}</Text></Pressable>
         </View>
       </LinearGradient> : null}
       <LinearGradient colors={panel} style={{ borderRadius: 22, padding: 18, marginTop: 20, marginBottom: 18 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <View><Text style={{ color: '#fff', fontSize: 20, fontWeight: '800' }}>This week</Text><Text style={{ color: mutedOnPanel, fontSize: 9, marginTop: 3 }}>{weekLabel} · Litres per day</Text></View>
+          <View><Text style={{ color: '#fff', fontSize: 20, fontWeight: '800' }}>This week</Text><Text style={{ color: mutedOnPanel, fontSize: 9, marginTop: 3 }}>{weekLabel} Â· Litres per day</Text></View>
           <View style={{ borderWidth: 1, borderColor: '#ffffff55', borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6 }}><Text style={{ color: '#fff', fontSize: 9 }}>7 DAYS</Text></View>
         </View>
         <View style={{ marginTop: 18, borderTopWidth: 1, borderStyle: 'dashed', borderColor: '#ffffff44' }} />
         {waterChart()}
         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 13, gap: 12 }}><Legend color="#45C4EE" label="Goal reached" /><Legend color="#817FE2" label="Below goal" /><Legend color="#F2D486" label="Today" /></View>
-        <Text style={{ color: mutedOnPanel, fontSize: 9, marginTop: 8 }}>— — —  Goal {(dailyGoalMl / 1000).toFixed(1)} L</Text>
+        <Text style={{ color: mutedOnPanel, fontSize: 9, marginTop: 8 }}>â€” â€” â€”  Goal {(dailyGoalMl / 1000).toFixed(1)} L</Text>
         <View style={{ flexDirection: 'row', gap: 7, marginTop: 15 }}>
           <WaterStat label="AVERAGE" value={`${(waterWeek.reduce((sum, day) => sum + day.value, 0) / 7).toFixed(1)} L`} detail="per day" />
-          <WaterStat label="BEST DAY" value={`${Math.max(0, ...waterWeek.map(day => day.value)).toFixed(1)} L`} detail={waterWeek.find(day => day.value === Math.max(0, ...waterWeek.map(d => d.value)))?.label ?? '—'} />
+          <WaterStat label="BEST DAY" value={`${Math.max(0, ...waterWeek.map(day => day.value)).toFixed(1)} L`} detail={waterWeek.find(day => day.value === Math.max(0, ...waterWeek.map(d => d.value)))?.label ?? 'â€”'} />
           <WaterStat label="GOAL MET" value={`${waterWeek.filter(day => day.value >= dailyGoalMl / 1000).length} / 7`} detail="days" />
         </View>
       </LinearGradient>
@@ -630,7 +631,7 @@ export default function TrackerScreen() {
                 {'\n\n'}We do not access other health records, use your step data for medical assessments, or sell it or use it for advertising.
                 {'\n\n'}This feature is optional. You can revoke permission in Health Connect settings and request deletion of previously stored data.
               </Text>
-              <Pressable onPress={() => void Linking.openURL(PRIVACY_POLICY_URL).catch(() => Alert.alert('Unable to open link', 'Please try opening the Privacy Policy again.'))} style={{ alignSelf: 'center', paddingVertical: 13 }}>
+              <Pressable onPress={() => void Linking.openURL(PRIVACY_POLICY_URL).catch(() => showAppAlert('Unable to open link', 'Please try opening the Privacy Policy again.'))} style={{ alignSelf: 'center', paddingVertical: 13 }}>
                 <Text style={{ color: theme.primary, fontSize: 14, fontWeight: '700', textDecorationLine: 'underline' }}>Privacy Policy</Text>
               </Pressable>
             </ScrollView>

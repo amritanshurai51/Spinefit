@@ -47,7 +47,9 @@ export async function signInWithGoogle(): Promise<Profile | null> {
     const userCred = await signInWithCredential(auth, credential);
     firebaseSignedIn = true;
 
-    const firebaseIdToken = await userCred.user.getIdToken();
+    // Force a fresh Firebase ID token before calling the API. The backend
+    // expects this token (not Google's original OAuth token).
+    const firebaseIdToken = await userCred.user.getIdToken(true);
     const responseFromApi = await fetch(`${BASE_URL}/auth/me`, {
       method: 'GET',
       headers: { Authorization: `Bearer ${firebaseIdToken}`, Accept: 'application/json' },
@@ -58,7 +60,7 @@ export async function signInWithGoogle(): Promise<Profile | null> {
       const detail = typeof body?.detail === 'string' ? body.detail : 'The SpineFit server could not verify your account.';
       throw new GoogleSignInError(
         responseFromApi.status === 401
-          ? `Google sign-in succeeded, but the SpineFit server rejected the Firebase token (HTTP 401). Check that the backend uses the same Firebase project. ${detail}`
+          ? `Google sign-in worked, but SpineFit's backend rejected the Firebase ID token (HTTP 401). The app is using Firebase project fitnessapp-969b6. The backend Firebase Admin credentials must use that same project and verify Firebase ID tokens. Server response: ${detail}`
           : `Google sign-in succeeded, but account verification failed (HTTP ${responseFromApi.status}). ${detail}`,
         { code: body?.code, status: responseFromApi.status },
       );

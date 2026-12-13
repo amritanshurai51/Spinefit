@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { Alert, Linking, Modal, Pressable, ScrollView, Switch, View } from 'react-native';
+﻿import React, { useEffect, useState } from 'react';
+import { Linking, Modal, Pressable, ScrollView, Switch, View } from 'react-native';
+import { showAppAlert } from '../components/AppAlert';
 import { Text, TextInput } from '../components/Typography';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,7 +14,6 @@ import { legalDocuments } from '../assets/legalDocuments';
 
 type ProfileSettings = {
   notifications: boolean;
-  emailUpdates: boolean;
   exerciseReminder: boolean;
   reminderTime: string;
 };
@@ -21,7 +21,6 @@ type ProfileSettings = {
 const SETTINGS_KEY = 'profileSettings';
 const DEFAULT_SETTINGS: ProfileSettings = {
   notifications: true,
-  emailUpdates: false,
   exerciseReminder: true,
   reminderTime: '8:00 AM',
 };
@@ -76,11 +75,11 @@ export default function ProfileScreen({ navigation }: any) {
     if (period === 'PM') hour += 12;
     setReminder('exercise', enabled, { hour, minute: Number(minuteText) }).catch(error => {
       console.warn('Could not update the exercise reminder:', error);
-      Alert.alert('Reminder not updated', error?.message ?? 'Check notification permissions and try again.');
+      showAppAlert('Reminder not updated', error?.message ?? 'Check notification permissions and try again.');
     });
   };
 
-  const toggleSetting = (key: 'notifications' | 'emailUpdates' | 'exerciseReminder', value: boolean) => {
+  const toggleSetting = (key: 'notifications' | 'exerciseReminder', value: boolean) => {
     const next = { ...settings, [key]: value };
     saveSettings(next);
     if (key === 'notifications') {
@@ -135,12 +134,12 @@ export default function ProfileScreen({ navigation }: any) {
   const sectionTitle = (title: string) => (
     <Text style={{ color: theme.dark ? WHITE : '#211C36', fontSize: 14, fontWeight: '800', marginTop: 18, marginBottom: 8 }}>{title}</Text>
   );
-  const unavailable = (feature: string) => Alert.alert(feature, `${feature} will be available when your SpineFit account services are connected.`);
+  const unavailable = (feature: string) => showAppAlert(feature, `${feature} will be available when your SpineFit account services are connected.`);
   const openExternalLink = async (url: string, title: string) => {
     try {
       await Linking.openURL(url);
     } catch {
-      Alert.alert('Unable to open link', `Please try opening the ${title} link again.`);
+      showAppAlert('Unable to open link', `Please try opening the ${title} link again.`);
     }
   };
 
@@ -239,22 +238,16 @@ export default function ProfileScreen({ navigation }: any) {
           </View>
         </View>
 
-        {/* Account settings are temporarily hidden; keep the section for later:
         {sectionTitle('Account')}
         <View style={{ backgroundColor: NAVY_LIGHT, borderRadius: 17, paddingVertical: 2 }}>
           {row('lock-closed-outline', 'Change password', 'Update your account password', () => unavailable('Change password'))}
           <View style={{ height: 1, backgroundColor: '#FFFFFF18', marginHorizontal: 12 }} />
-          {row('call-outline', 'Contact the clinic', 'Call, WhatsApp or email us', () => unavailable('Contact the clinic'))}
-          <View style={{ height: 1, backgroundColor: '#FFFFFF18', marginHorizontal: 12 }} />
           {row('card-outline', 'Subscription', 'Check your plan and renewal', () => unavailable('Subscription'))}
         </View>
-        */}
 
         {sectionTitle('Notifications')}
         <View style={{ backgroundColor: NAVY_LIGHT, borderRadius: 17, paddingVertical: 2 }}>
           {settingRow('notifications-outline', 'Notifications', 'Reminders and updates on this device', settings.notifications, value => toggleSetting('notifications', value))}
-          <View style={{ height: 1, backgroundColor: '#FFFFFF18', marginHorizontal: 12 }} />
-          {settingRow('mail-outline', 'Email updates', 'Plan, billing and clinic news', settings.emailUpdates, value => toggleSetting('emailUpdates', value))}
           <View style={{ height: 1, backgroundColor: '#FFFFFF18', marginHorizontal: 12 }} />
           {settingRow('time-outline', 'Daily exercise reminder', 'A nudge to do your routine', settings.exerciseReminder, value => toggleSetting('exerciseReminder', value))}
           <View style={{ height: 1, backgroundColor: '#FFFFFF18', marginHorizontal: 12 }} />
@@ -262,7 +255,7 @@ export default function ProfileScreen({ navigation }: any) {
             <IconBox name="calendar-outline" />
             <View style={{ flex: 1, marginLeft: 11 }}>
               <Text style={{ color: WHITE, fontSize: 13, fontWeight: '600' }}>Reminder time</Text>
-              <Text style={{ color: PALE, fontSize: 11, marginTop: 3 }}>When we’ll notify you each day</Text>
+              <Text style={{ color: PALE, fontSize: 11, marginTop: 3 }}>When weâ€™ll notify you each day</Text>
             </View>
             <View style={{ backgroundColor: '#FFFFFF20', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 7, flexDirection: 'row', alignItems: 'center' }}>
               <Ionicons name="time-outline" size={12} color="#E8D9FF" />
@@ -316,7 +309,7 @@ export default function ProfileScreen({ navigation }: any) {
               style={{ color: theme.text, borderWidth: 1, borderColor: theme.border, borderRadius: 12, paddingHorizontal: 12, minHeight: 46, marginTop: 8 }} />
             {!!nameError && <Text style={{ color: '#D9485F', fontSize: 12, marginTop: 8 }}>{nameError}</Text>}
             <Pressable onPress={saveProfileName} disabled={savingName} style={{ minHeight: 46, marginTop: 14, borderRadius: 12, backgroundColor: NAVY, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ color: WHITE, fontWeight: '700' }}>{savingName ? 'Saving…' : 'Save'}</Text>
+              <Text style={{ color: WHITE, fontWeight: '700' }}>{savingName ? 'Savingâ€¦' : 'Save'}</Text>
             </Pressable>
           </Pressable>
         </Pressable>
@@ -332,7 +325,7 @@ export default function ProfileScreen({ navigation }: any) {
               <Text style={{ color: theme.text, fontWeight: '700' }}>Cancel</Text>
             </Pressable>
             <Pressable onPress={confirmDeleteAccount} disabled={deleting} style={{ minHeight: 46, marginTop: 14, borderRadius: 12, backgroundColor: '#C53E59', alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ color: WHITE, fontWeight: '700' }}>{deleting ? 'Deleting…' : 'Delete account'}</Text>
+              <Text style={{ color: WHITE, fontWeight: '700' }}>{deleting ? 'Deletingâ€¦' : 'Delete account'}</Text>
             </Pressable>
           </Pressable>
         </Pressable>

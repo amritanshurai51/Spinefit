@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, View } from 'react-native';
+﻿import React, { useState } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
+import { showAppAlert } from '../components/AppAlert';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../components/Typography';
 import { Button, Input, Logo, Screen } from '../components/ui';
@@ -13,12 +14,12 @@ export default function SignupScreen({ navigation }: any) {
   const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [agree, setAgree] = useState(false); const [busy, setBusy] = useState(false);
   const [legalDocument, setLegalDocument] = useState<'privacyPolicy' | 'termsOfService' | 'userAgreement' | null>(null);
   const submit = async () => {
-    if (!name.trim()) return Alert.alert('Please enter your name.');
-    if (!email.trim() || pw.length < 6) return Alert.alert('Please enter your email and a password of at least 6 characters');
-    if (!agree) return Alert.alert('Please accept the Terms of Service and Privacy Policy.');
+    if (!name.trim()) return showAppAlert('Please enter your name.');
+    if (!email.trim() || pw.length < 6) return showAppAlert('Please enter your email and a password of at least 6 characters');
+    if (!agree) return showAppAlert('Please accept the Terms of Service and Privacy Policy.');
     setBusy(true);
     try { await register(name.trim(), email.trim(), pw); }
-    catch (e: any) { Alert.alert('Sign up failed', friendlyAuthError(e)); }
+    catch (e: any) { showAppAlert('Sign up failed', friendlyAuthError(e)); }
     finally { setBusy(false); }
   };
   return (
@@ -43,7 +44,7 @@ export default function SignupScreen({ navigation }: any) {
           <View style={{ height: 4, flex: 1, backgroundColor: pw.length >= 6 ? '#123D86' : '#B7A4CC', borderRadius: 4 }} />
           <View style={{ height: 4, flex: 1, backgroundColor: pw.length >= 10 ? '#123D86' : '#B7A4CC', borderRadius: 4 }} />
         </View>
-        <Text style={{ color: '#68779B', fontSize: 12, marginBottom: 19, marginLeft: 6 }}>{pw.length >= 10 ? 'Strong password — nice work.' : pw.length >= 6 ? 'Good — add a symbol to make it strong.' : 'Use at least 6 characters for your password.'}</Text>
+        <Text style={{ color: '#68779B', fontSize: 12, marginBottom: 19, marginLeft: 6 }}>{pw.length >= 10 ? 'Strong password â€” nice work.' : pw.length >= 6 ? 'Good â€” add a symbol to make it strong.' : 'Use at least 6 characters for your password.'}</Text>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 18 }}>
           <Pressable onPress={() => setAgree(!agree)} accessibilityRole="checkbox" accessibilityState={{ checked: agree }} style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>

@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, Image, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, AppState, Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { WebView } from 'react-native-webview';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Api } from '../api/endpoints';
 import type { ApiError } from '../api/client';
 import type { WellnessTipFile } from '../api/endpoints';
@@ -16,6 +18,8 @@ export default function WellnessTipsScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [openingTip, setOpeningTip] = useState<string | null>(null);
+  const [selectedTip, setSelectedTip] = useState<WellnessTipFile | null>(null);
+  const [pdfError, setPdfError] = useState(false);
 
   const loadTips = useCallback(async () => {
     setError('');
@@ -52,7 +56,8 @@ export default function WellnessTipsScreen() {
         if (!freshTip) throw new Error('This tip is no longer available.');
         selected = freshTip;
       }
-      await Linking.openURL(selected.pdf_url);
+      setPdfError(false);
+      setSelectedTip(selected);
     } catch (cause: any) {
       setError(cause?.message ?? 'Could not open this wellness tip. Please try again.');
     } finally {
@@ -95,6 +100,35 @@ export default function WellnessTipsScreen() {
           <Text style={{ color: theme.subtext, fontSize: 11, marginTop: 4 }}>{formatFileSize(tip.file_size)} · {new Date(tip.created_at).toLocaleDateString()}</Text>
         </Pressable>)}
       </ScrollView>
+      <Modal visible={selectedTip !== null} animationType="slide" onRequestClose={() => setSelectedTip(null)}>
+        <SafeAreaView edges={['top', 'bottom']} style={[styles.viewer, { backgroundColor: theme.gradient[1] }]}>
+          <View style={[styles.viewerHeader, { borderBottomColor: theme.border }]}>
+            <Pressable onPress={() => setSelectedTip(null)} accessibilityRole="button" accessibilityLabel="Close PDF" style={styles.closeButton}>
+              <Ionicons name="chevron-back" size={23} color={theme.text} />
+            </Pressable>
+            <Text numberOfLines={1} style={{ color: theme.text, fontSize: 16, fontWeight: '700', flex: 1, marginLeft: 10 }}>{selectedTip?.title ?? 'Wellness tip'}</Text>
+          </View>
+          {selectedTip && !pdfError ? <WebView
+            key={selectedTip.tip_id}
+            source={{
+              html: `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>html,body{width:100%;height:100%;margin:0;padding:0;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0}</style></head><body><iframe src="https://docs.google.com/gview?embedded=1&url=${encodeURIComponent(selectedTip.pdf_url)}"></iframe></body></html>`,
+              baseUrl: 'https://docs.google.com',
+            }}
+            style={{ flex: 1, backgroundColor: theme.gradient[1] }}
+            originWhitelist={['*']}
+            scalesPageToFit
+            startInLoadingState
+            renderLoading={() => <View style={styles.pdfLoading}><ActivityIndicator size="large" color={theme.primary} /></View>}
+            onError={() => setPdfError(true)}
+          /> : null}
+          {selectedTip && pdfError ? <View style={styles.pdfError}>
+            <Ionicons name="document-text-outline" size={34} color={theme.primary} />
+            <Text style={{ color: theme.text, fontSize: 16, fontWeight: '700', marginTop: 12 }}>Could not display this PDF</Text>
+            <Text style={{ color: theme.subtext, fontSize: 13, textAlign: 'center', marginTop: 7 }}>Check your connection and try opening this tip again.</Text>
+            <Pressable onPress={() => { setPdfError(false); }} style={[styles.retry, { backgroundColor: theme.primary }]}><Text style={{ color: '#fff', fontSize: 13, fontWeight: '700' }}>Try again</Text></Pressable>
+          </View> : null}
+        </SafeAreaView>
+      </Modal>
     </Screen>
   );
 }
@@ -115,4 +149,9 @@ const styles = StyleSheet.create({
   message: { minHeight: 190, padding: 24, borderRadius: 22, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   iconCircle: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center' },
   retry: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 18, marginTop: 14 },
+  viewer: { flex: 1 },
+  viewerHeader: { minHeight: 58, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, borderBottomWidth: StyleSheet.hairlineWidth },
+  closeButton: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  pdfLoading: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  pdfError: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 },
 });

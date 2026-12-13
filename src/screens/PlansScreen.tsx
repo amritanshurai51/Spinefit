@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { showAppAlert } from '../components/AppAlert';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SvgXml } from 'react-native-svg';
@@ -32,7 +33,7 @@ export default function PlansScreen({ navigation }: any) {
   const [legalDocument, setLegalDocument] = useState<'termsOfService' | 'privacyPolicy' | null>(null);
   const { height } = useWindowDimensions();
   const { theme } = useTheme();
-  const { logoutToLogin, refreshSubscription } = useAuth();
+  const { logoutToLogin, refreshSubscription, skipSubscriptionForDevelopment } = useAuth();
   const close = () => {
     if (auth.currentUser) void logoutToLogin();
     else navigation.replace('Login');
@@ -91,17 +92,17 @@ export default function PlansScreen({ navigation }: any) {
     try {
       const { customerInfo } = await Purchases.purchasePackage(selectedPackage);
       if (Object.keys(customerInfo.entitlements.active).length === 0) {
-        Alert.alert('Purchase completed', 'The purchase completed, but no active entitlement is configured in RevenueCat. Please contact support.');
+        showAppAlert('Purchase completed', 'The purchase completed, but no active entitlement is configured in RevenueCat. Please contact support.');
         return;
       }
       if (auth.currentUser) {
         const active = await refreshSubscription(customerInfo);
-        if (!active) Alert.alert('Subscription not active', 'Please complete a valid subscription to continue.');
+        if (!active) showAppAlert('Subscription not active', 'Please complete a valid subscription to continue.');
       } else {
         navigation.replace('Signup');
       }
     } catch (error: any) {
-      if (!error?.userCancelled) Alert.alert('Purchase failed', error?.message ?? 'Please try again.');
+      if (!error?.userCancelled) showAppAlert('Purchase failed', error?.message ?? 'Please try again.');
     } finally {
       setPurchasing(false);
     }
@@ -113,10 +114,16 @@ export default function PlansScreen({ navigation }: any) {
       if (Object.keys(customerInfo.entitlements.active).length > 0) {
         if (auth.currentUser) await refreshSubscription(customerInfo);
         else navigation.replace('Signup');
-      } else Alert.alert('No subscription found', 'There is no active subscription to restore for this store account.');
+      } else showAppAlert('No subscription found', 'There is no active subscription to restore for this store account.');
     } catch (error: any) {
-      Alert.alert('Restore failed', error?.message ?? 'Could not restore purchases. Please try again.');
+      showAppAlert('Restore failed', error?.message ?? 'Could not restore purchases. Please try again.');
     }
+  };
+
+  const skipPaymentForTesting = () => {
+    if (!__DEV__) return;
+    skipSubscriptionForDevelopment();
+    if (!auth.currentUser) navigation.replace('Signup');
   };
 
   return (
@@ -165,6 +172,11 @@ export default function PlansScreen({ navigation }: any) {
           </LinearGradient>
         </Pressable>
         <Text style={styles.renewal}>{selectedPackage ? `7 days free, then ${selectedPlan.price} ${selectedPlan.period} through Google Play.` : `7 days free access for every user. Checkout for this plan will be enabled when its RevenueCat price is configured as ${selectedPlan.price}.`}</Text>
+        {__DEV__ && (
+          <Pressable onPress={skipPaymentForTesting} style={[styles.devSkipButton, { borderColor: ink }]}>
+            <Text style={[styles.devSkipText, { color: ink }]}>Skip payment (testing)</Text>
+          </Pressable>
+        )}
 
         <View style={styles.footerSpacer} />
         <View style={styles.footerLinks}>
@@ -202,6 +214,8 @@ const styles = StyleSheet.create({
   cta: { height: 58, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   ctaText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
   renewal: { color: '#282328', fontSize: 10, textAlign: 'center', marginTop: 22 },
+  devSkipButton: { alignSelf: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10, marginTop: 14 },
+  devSkipText: { fontSize: 12, fontWeight: '700' },
   billingMessage: { textAlign: 'center', fontSize: 12, lineHeight: 18, marginTop: 16, marginHorizontal: 8 },
   footerSpacer: { flex: 1, minHeight: 38 },
   footerLinks: { flexDirection: 'row', justifyContent: 'center', gap: 19, paddingBottom: 4 },

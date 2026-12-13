@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { Alert } from 'react-native';
+﻿import React, { createContext, useContext, useEffect, useState } from 'react';
+import { showAppAlert } from '../components/AppAlert';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Api, Tip } from '../api/endpoints';
 import { useAuth } from './AuthContext';
@@ -44,7 +44,7 @@ export const FavouritesProvider = ({ children }: { children: React.ReactNode }) 
       }
     } catch (error: any) {
       setIds(previous);
-      Alert.alert('Could not update favourites', error?.detail ?? 'Please try again.');
+      showAppAlert('Could not update favourites', error?.detail ?? 'Please try again.');
     }
   };
 
@@ -62,7 +62,7 @@ export const FavouritesProvider = ({ children }: { children: React.ReactNode }) 
       await Promise.all(previous.map(id => Api.removeFav(id)));
     } catch (error: any) {
       setIds(previous);
-      Alert.alert('Could not clear favourites', error?.detail ?? 'Please try again.');
+      showAppAlert('Could not clear favourites', error?.detail ?? 'Please try again.');
     }
   };
   const clearTips = () => {

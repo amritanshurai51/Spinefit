@@ -16,6 +16,13 @@ export type HomeVideo = {
 export type Category = { name: string; videos: HomeVideo[] };
 export type HomeFeed = { categories: Category[]; thumbnails_expire_at: number };
 export type PlayInfo = HomeVideo & { hls_url: string; embed_url?: string; expires_at: number };
+export type VideoDownloadResponse = {
+  status?: string;
+  download_url?: string;
+  url?: string;
+  message?: string;
+  [key: string]: unknown;
+};
 
 export type WaterDay = { day: string; water_ml: number };
 export type WaterHistory = { from: string; to: string; days: WaterDay[] };
@@ -45,6 +52,8 @@ export const Api = {
   deleteMe: () => api('DELETE', '/auth/me'),
   home: () => api<HomeFeed>('GET', '/videos/home'),
   video: (id: string) => api<PlayInfo>('GET', `/videos/${id}`),
+  downloadVideo: (id: string) => api<VideoDownloadResponse>('GET', `/videos/${encodeURIComponent(id)}/download`),
+  videoDownloadStatus: (id: string) => api<VideoDownloadResponse>('GET', `/videos/${encodeURIComponent(id)}/download/status`),
   wellnessTips: () => api<WellnessTipsResponse>('GET', '/wellness-tips'),
   steps: (today = localDateString(), day?: string) => api<StepsDay>('GET', `/steps?today=${today}${day ? `&day=${day}` : ''}`),
   stepsHistory: (today = localDateString(), from?: string, to?: string) => {

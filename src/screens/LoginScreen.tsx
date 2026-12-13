@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+﻿import React, { useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { showAppAlert } from '../components/AppAlert';
 import { Ionicons } from '@expo/vector-icons';
 import { SvgXml } from 'react-native-svg';
 import { Text } from '../components/Typography';
@@ -15,16 +16,16 @@ export default function LoginScreen({ navigation }: any) {
   const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [remember, setRemember] = useState(true); const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const submit = async () => {
-    if (!email || !pw) return Alert.alert('Enter email and password');
+    if (!email || !pw) return showAppAlert('Enter email and password');
     setBusy(true);
     try { await login(email.trim(), pw); }
-    catch (e: any) { Alert.alert('Login failed', friendlyAuthError(e)); }
+    catch (e: any) { showAppAlert('Login failed', friendlyAuthError(e)); }
     finally { setBusy(false); }
   };
   const signInGoogle = async () => {
     setGoogleBusy(true);
     try { await loginWithGoogle(); }
-    catch (error: any) { Alert.alert('Google sign-in failed', googleErrorMessage(error)); }
+    catch (error: any) { showAppAlert('Google sign-in failed', googleErrorMessage(error)); }
     finally { setGoogleBusy(false); }
   };
   return (
@@ -51,9 +52,7 @@ export default function LoginScreen({ navigation }: any) {
           <Button title="Log in" onPress={submit} loading={busy} style={{ height: 50, borderRadius: 17, backgroundColor: '#103F8E', shadowColor: '#102D6C', shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: { width: 0, height: 7 }, elevation: 5 }} />
           <Text style={{ textAlign: 'center', fontSize: 12, color: '#465476', marginTop: 17, marginBottom: 15 }}>or continue with</Text>
           <SocialButton title="Continue with Google" customIcon={<SvgXml xml={googleIconXml} width={18} height={18} />} onPress={signInGoogle} disabled={googleBusy} />
-          {/* Apple sign-in is temporarily disabled; keep this button for later:
           <SocialButton title="Continue with Apple" icon="logo-apple" dark />
-          */}
           <Text style={{ textAlign: 'center', marginTop: 'auto', paddingTop: 28, fontSize: 11, color: '#465476' }}>
             New to SpineFit? <Text onPress={() => navigation.navigate('Signup')} style={{ color: '#103477', fontWeight: '700' }}>Create an account</Text>
           </Text>
@@ -73,6 +72,12 @@ function googleErrorMessage(error: any) {
   if (code === 'DEVELOPER_ERROR' || code === '10') {
     return 'Google sign-in setup failed (DEVELOPER_ERROR). Verify the Android package name, signing SHA-1, and Firebase Google client settings.';
   }
+  if (code === 'auth/operation-not-allowed') {
+    return 'Google sign-in is disabled for this Firebase project. Enable the Google provider in Firebase Authentication, then rebuild and try again.';
+  }
+  if (code === 'auth/invalid-credential' || code === 'auth/invalid-idp-response') {
+    return 'Google returned a credential that Firebase rejected. Confirm the Google provider and Web client ID belong to Firebase project fitnessapp-969b6.';
+  }
   if (code.includes('PLAY_SERVICES_NOT_AVAILABLE')) return 'Google Play services are unavailable or need an update on this phone.';
   if (message.toLowerCase().includes('network') || message.toLowerCase().includes('fetch')) {
     return 'Could not reach the SpineFit server. Check your internet connection and try again.';
@@ -81,7 +86,7 @@ function googleErrorMessage(error: any) {
 }
 
 function SocialButton({ title, icon, customIcon, dark = false, onPress, disabled = false }: { title: string; icon?: any; customIcon?: React.ReactNode; dark?: boolean; onPress?: () => void; disabled?: boolean }) {
-  return <Pressable disabled={disabled} onPress={onPress ?? (() => Alert.alert('Not set up yet', 'Social sign-in has not been configured for this app.'))} style={{ height: 56, marginBottom: 9, borderRadius: 17, borderWidth: dark ? 0 : 1, borderColor: 'rgba(50,42,78,0.18)', backgroundColor: '#FFFFFF', flexDirection: 'row', justifyContent: 'center', alignItems: 'center', opacity: disabled ? 0.65 : 1 }}>
+  return <Pressable disabled={disabled} onPress={onPress ?? (() => showAppAlert('Not set up yet', 'Social sign-in has not been configured for this app.'))} style={{ height: 56, marginBottom: 9, borderRadius: 17, borderWidth: dark ? 0 : 1, borderColor: 'rgba(50,42,78,0.18)', backgroundColor: '#FFFFFF', flexDirection: 'row', justifyContent: 'center', alignItems: 'center', opacity: disabled ? 0.65 : 1 }}>
     {customIcon ?? <Ionicons name={icon} size={16} color={dark ? '#111' : '#4285F4'} />}<Text style={{ color: '#101010', fontSize: 13,fontWeight: '500', marginLeft: 8 }}>{title}</Text>
   </Pressable>;
 }

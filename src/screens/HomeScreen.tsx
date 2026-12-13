@@ -1,5 +1,6 @@
-﻿import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Text } from '../components/Typography';
@@ -10,13 +11,13 @@ import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../store/AuthContext';
 import { useFavourites } from '../store/FavouritesContext';
 import FoundationPlanScreen from './FoundationPlanScreen';
+import { getSessionHistory, sessionDateKey } from '../store/sessionHistory';
 
 const mondayStart = (date: Date) => {
   const result = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   result.setDate(result.getDate() - ((result.getDay() + 6) % 7));
   return result;
 };
-const dateKey = (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 const weekdayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 type EnergyChoice = 'full' | 'short' | 'low';
 
@@ -45,6 +46,15 @@ export default function HomeScreen({ navigation }: any) {
   const [monthView, setMonthView] = useState(false);
   const [calendarOffset, setCalendarOffset] = useState(0);
   const [selectedDate, setSelectedDate] = useState(() => new Date());
+  const [completedSessionDates, setCompletedSessionDates] = useState<Set<string>>(new Set());
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    void getSessionHistory(user?.uid ?? 'guest').then(history => {
+      if (active) setCompletedSessionDates(new Set(Object.entries(history).filter(([, record]) => Boolean(record?.completedAt)).map(([date]) => date)));
+    });
+    return () => { active = false; };
+  }, [user?.uid]));
 
   const firstName = (profile?.name ?? user?.displayName)?.trim().split(/\s+/)[0] || 'there';
   const featured = useMemo(() => videos.slice(0, 3), [videos]);
@@ -71,6 +81,14 @@ export default function HomeScreen({ navigation }: any) {
     if (video) navigation.navigate('SessionDetail', { id: video.video_id });
   };
 
+  const startSessionQueue = (startIndex = 0) => {
+    const queue = sessionVideos.slice(startIndex).map(video => video.video_id);
+    const firstVideoId = queue[0];
+    if (!firstVideoId) return;
+    setSessionModalVisible(false);
+    navigation.navigate('SessionDetail', { id: firstVideoId, sessionVideoIds: queue, sessionExpectedVideoIds: sessionVideos.map(video => video.video_id) });
+  };
+
   const weekDates = useMemo(() => {
     const start = mondayStart(today);
     start.setDate(start.getDate() + calendarOffset * 7);
@@ -95,15 +113,18 @@ export default function HomeScreen({ navigation }: any) {
     ? new Date(today.getFullYear(), today.getMonth() + calendarOffset, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
     : calendarOffset === 0 ? 'This week' : weekDates[0].toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' - ' + weekDates[6].toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
-  const selectedKey = dateKey(selectedDate);
+  const selectedKey = sessionDateKey(selectedDate);
   const renderDay = (date: Date, index: number, compact = false) => {
-    const isToday = dateKey(date) === dateKey(today);
-    const isSelected = selectedKey === dateKey(date);
+    const dayKey = sessionDateKey(date);
+    const isToday = dayKey === sessionDateKey(today);
+    const isSelected = selectedKey === dayKey;
+    const isComplete = completedSessionDates.has(dayKey);
+    const dayColor = isComplete ? '#2E9C66' : accent;
     return (
-      <Pressable key={dateKey(date)} onPress={() => setSelectedDate(date)} style={{ flex: compact ? 0 : 1, width: compact ? `${100 / 7}%` : undefined, alignItems: 'center', paddingVertical: compact ? 6 : 8 }}>
+      <Pressable key={dayKey} onPress={() => setSelectedDate(date)} style={{ flex: compact ? 0 : 1, width: compact ? `${100 / 7}%` : undefined, alignItems: 'center', paddingVertical: compact ? 6 : 8 }}>
         {!compact && <Text style={{ color: muted, fontSize: 10, marginBottom: 9 }}>{weekdayLabels[index]}</Text>}
-        <View style={{ width: compact ? 34 : 42, height: compact ? 38 : 46, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: isToday ? accent : theme.dark ? '#FFFFFF0C' : '#F6F1FA', borderWidth: isSelected ? 2 : 1, borderColor: isToday || isSelected ? accent : theme.dark ? '#FFFFFF18' : '#E7DDF0', borderStyle: isToday || isSelected ? 'solid' : 'dashed' }}>
-          <Text style={{ color: isToday ? '#FFFFFF' : ink, fontSize: compact ? 11 : 13, fontWeight: isToday || isSelected ? '700' : '500' }}>{date.getDate()}</Text>
+        <View style={{ width: compact ? 34 : 42, height: compact ? 38 : 46, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: isComplete || isToday ? dayColor : theme.dark ? '#FFFFFF0C' : '#F6F1FA', borderWidth: isSelected ? 2 : 1, borderColor: isComplete || isToday || isSelected ? dayColor : theme.dark ? '#FFFFFF18' : '#E7DDF0', borderStyle: isComplete || isToday || isSelected ? 'solid' : 'dashed' }}>
+          <Text style={{ color: isComplete || isToday ? '#FFFFFF' : ink, fontSize: compact ? 11 : 13, fontWeight: isComplete || isToday || isSelected ? '700' : '500' }}>{date.getDate()}</Text>
         </View>
       </Pressable>
     );
@@ -220,7 +241,7 @@ export default function HomeScreen({ navigation }: any) {
                 <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}><View style={{ width: 13, height: 13, borderRadius: 7, borderWidth: 1, borderStyle: 'dashed', borderColor: '#9B8CB7', backgroundColor: theme.dark ? '#FFFFFF10' : '#F4ECFA', marginRight: 6 }} /><Text style={{ color: muted, fontSize: 10 }}>Rest</Text></View>
                 <View style={{ width: '100%', flexDirection: 'row', alignItems: 'center', marginBottom: 3 }}><View style={{ width: 7, height: 7, borderRadius: 4, borderWidth: 1, borderColor: muted, marginRight: 6 }} /><Text style={{ color: muted, fontSize: 10 }}>No session</Text><Text style={{ color: muted, fontSize: 10, marginLeft: 12 }}>Selected: {selectedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</Text></View>
               </View>
-              <Text style={{ color: muted, fontSize: 10, marginTop: 7 }}>Your session history will appear here.</Text>
+              <Text style={{ color: muted, fontSize: 10, marginTop: 7 }}>Completed video days are marked in green.</Text>
             </View>
 
             <View style={{ marginHorizontal: 20, marginTop: 30 }}>
@@ -303,7 +324,7 @@ export default function HomeScreen({ navigation }: any) {
                   {energyChoice === 'full' ? 'Your full session videos are ready.' : energyChoice === 'short' ? 'A shorter option for today.' : 'Gentler movement options for today.'}
                 </Text>
                 {sessionVideos.map((video, index) => (
-                  <Pressable key={video.video_id} onPress={() => { setSessionModalVisible(false); openVideo(video); }} style={{ minHeight: 82, borderRadius: 19, borderWidth: 1, borderColor: theme.dark ? '#FFFFFF20' : '#E7E3ED', backgroundColor: surface, flexDirection: 'row', alignItems: 'center', padding: 11, marginBottom: 10 }}>
+                  <Pressable key={video.video_id} onPress={() => startSessionQueue(index)} style={{ minHeight: 82, borderRadius: 19, borderWidth: 1, borderColor: theme.dark ? '#FFFFFF20' : '#E7E3ED', backgroundColor: surface, flexDirection: 'row', alignItems: 'center', padding: 11, marginBottom: 10 }}>
                     {video.thumbnail_url ? <Image source={{ uri: video.thumbnail_url }} style={{ width: 64, height: 58, borderRadius: 12, backgroundColor: '#D8D3E2' }} resizeMode="cover" /> : <View style={{ width: 64, height: 58, borderRadius: 12, backgroundColor: theme.dark ? '#29366E' : '#F0EAF7', alignItems: 'center', justifyContent: 'center' }}><Ionicons name="play" size={18} color={ink} /></View>}
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
                       <Text numberOfLines={2} style={{ color: ink, fontSize: 13, lineHeight: 18, fontWeight: '700' }}>{video.title}</Text>
@@ -317,7 +338,7 @@ export default function HomeScreen({ navigation }: any) {
           </ScrollView>
 
           <Pressable
-            onPress={() => sessionStage === 'energy' ? setSessionStage('videos') : (setSessionModalVisible(false), openVideo(sessionVideos[0]))}
+            onPress={() => sessionStage === 'energy' ? setSessionStage('videos') : startSessionQueue()}
             disabled={sessionStage === 'videos' && sessionVideos.length === 0}
             style={{ marginHorizontal: 24, height: 60, borderRadius: 20, backgroundColor: sessionStage === 'videos' && sessionVideos.length === 0 ? muted : (theme.dark ? '#253982' : '#1B286B'), alignItems: 'center', justifyContent: 'center', marginTop: 4, shadowColor: '#1B2560', shadowOpacity: 0.18, shadowRadius: 9, shadowOffset: { width: 0, height: 5 }, elevation: 3 }}
           >

@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+﻿import React, { useState } from 'react';
+import { Pressable, View } from 'react-native';
+import { showAppAlert } from '../components/AppAlert';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../components/Typography';
 import { Button, Input, Logo, Screen } from '../components/ui';
@@ -10,10 +11,10 @@ export default function ForgotPasswordScreen({ navigation }: any) {
   const { resetPassword } = useAuth();
   const [email, setEmail] = useState(''); const [busy, setBusy] = useState(false);
   const submit = async () => {
-    if (!email) return Alert.alert('Enter your registered email');
+    if (!email) return showAppAlert('Enter your registered email');
     setBusy(true);
-    try { await resetPassword(email.trim()); Alert.alert('Check your inbox', 'We sent you a reset link.', [{ text: 'OK', onPress: () => navigation.goBack() }]); }
-    catch (e: any) { Alert.alert('Could not send link', friendlyAuthError(e)); }
+    try { await resetPassword(email.trim()); showAppAlert('Check your inbox', 'We sent you a reset link.', [{ text: 'OK', onPress: () => navigation.goBack() }]); }
+    catch (e: any) { showAppAlert('Could not send link', friendlyAuthError(e)); }
     finally { setBusy(false); }
   };
   return (
