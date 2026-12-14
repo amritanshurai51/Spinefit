@@ -11,7 +11,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../store/AuthContext';
 import { useFavourites } from '../store/FavouritesContext';
 import FoundationPlanScreen from './FoundationPlanScreen';
-import { getSessionHistory, sessionDateKey } from '../store/sessionHistory';
+import { getSessionHistory, sessionDateKey, setSessionExpectedVideos } from '../store/sessionHistory';
 
 const mondayStart = (date: Date) => {
   const result = new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -50,11 +50,17 @@ export default function HomeScreen({ navigation }: any) {
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    void getSessionHistory(user?.uid ?? 'guest').then(history => {
+    const uid = user?.uid ?? 'guest';
+    const loadSessionHistory = async () => {
+      if (videos.length > 0) {
+        await setSessionExpectedVideos(uid, videos.slice(0, 3).map(video => video.video_id));
+      }
+      const history = await getSessionHistory(uid);
       if (active) setCompletedSessionDates(new Set(Object.entries(history).filter(([, record]) => Boolean(record?.completedAt)).map(([date]) => date)));
-    });
+    };
+    void loadSessionHistory();
     return () => { active = false; };
-  }, [user?.uid]));
+  }, [user?.uid, videos]));
 
   const firstName = (profile?.name ?? user?.displayName)?.trim().split(/\s+/)[0] || 'there';
   const featured = useMemo(() => videos.slice(0, 3), [videos]);
@@ -86,7 +92,12 @@ export default function HomeScreen({ navigation }: any) {
     const firstVideoId = queue[0];
     if (!firstVideoId) return;
     setSessionModalVisible(false);
-    navigation.navigate('SessionDetail', { id: firstVideoId, sessionVideoIds: queue, sessionExpectedVideoIds: sessionVideos.map(video => video.video_id) });
+    navigation.navigate('SessionDetail', {
+      id: firstVideoId,
+      sessionVideoIds: queue,
+      sessionExpectedVideoIds: featured.map(video => video.video_id),
+      sessionTitle: energyChoice === 'short' ? 'Short session done' : energyChoice === 'low' ? 'Gentle session done' : 'Session done',
+    });
   };
 
   const weekDates = useMemo(() => {

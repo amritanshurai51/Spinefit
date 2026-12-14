@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export type SessionFeeling = 'energized' | 'good' | 'tired' | 'low';
+export type SessionFeeling = 'energized' | 'relaxed' | 'tired';
 export type SessionDayRecord = { completedAt?: string; feeling?: SessionFeeling; videoIds?: string[]; expectedVideoIds?: string[] };
 export type SessionHistory = Record<string, SessionDayRecord>;
 
@@ -19,6 +19,19 @@ export async function getSessionHistory(uid: string): Promise<SessionHistory> {
   }
 }
 
+export async function setSessionExpectedVideos(uid: string, expectedVideoIds: string[], date = new Date()) {
+  const history = await getSessionHistory(uid);
+  const key = sessionDateKey(date);
+  const previous = history[key] ?? {};
+  const expected = Array.from(new Set(expectedVideoIds));
+  const complete = expected.length > 0 && expected.every(id => (previous.videoIds ?? []).includes(id));
+  const next: SessionDayRecord = { ...previous, expectedVideoIds: expected };
+  if (complete) next.completedAt = previous.completedAt ?? new Date().toISOString();
+  else delete next.completedAt;
+  history[key] = next;
+  await AsyncStorage.setItem(historyKey(uid), JSON.stringify(history));
+}
+
 export async function recordSessionVideoComplete(uid: string, videoId: string, expectedVideoIds: string[], date = new Date()) {
   const history = await getSessionHistory(uid);
   const key = sessionDateKey(date);
@@ -26,12 +39,14 @@ export async function recordSessionVideoComplete(uid: string, videoId: string, e
   const videoIds = Array.from(new Set([...(previous.videoIds ?? []), videoId]));
   const expected = Array.from(new Set(expectedVideoIds));
   const complete = expected.length > 0 && expected.every(id => videoIds.includes(id));
-  history[key] = {
+  const record: SessionDayRecord = {
     ...previous,
     videoIds,
     expectedVideoIds: expected,
-    ...(complete ? { completedAt: previous.completedAt ?? new Date().toISOString() } : {}),
   };
+  if (complete) record.completedAt = previous.completedAt ?? new Date().toISOString();
+  else delete record.completedAt;
+  history[key] = record;
   await AsyncStorage.setItem(historyKey(uid), JSON.stringify(history));
   return complete;
 }

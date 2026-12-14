@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, View } from 'react-native';
 import { showAppAlert } from '../components/AppAlert';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Text } from '../components/Typography';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -15,8 +14,7 @@ import { promptVideoDownload } from '../components/videoDownloadPrompt';
 import { getDownloadedVideo } from '../services/videoDownloads';
 import { useAuth } from '../store/AuthContext';
 import { recordSessionVideoComplete, recordSessionFeeling, SessionFeeling } from '../store/sessionHistory';
-
-const QUEUE_STORAGE_KEY = 'spinefit_video_queue';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 function Player({ uri, contentType = 'hls', onPlaybackEnd }: { uri: string; contentType?: 'hls' | 'progressive'; onPlaybackEnd?: () => void }) {
   const { theme } = useTheme();
@@ -79,7 +77,6 @@ export default function SessionDetailScreen({ route, navigation }: any) {
   const [recoverySeconds, setRecoverySeconds] = useState<number | null>(null);
   const [sessionComplete, setSessionComplete] = useState(false);
   const [feedbackVisible, setFeedbackVisible] = useState(false);
-  const [sessionFeeling, setSessionFeeling] = useState<SessionFeeling>('good');
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const currentVideoId = isSessionQueue ? sessionVideoIds[sessionIndex] : route.params.id;
   const nextVideo = isSessionQueue
@@ -142,9 +139,9 @@ export default function SessionDetailScreen({ route, navigation }: any) {
     }
   }, [currentVideoId, isSessionQueue, sessionExpectedVideoIds, sessionIndex, sessionVideoIds.length, user?.uid]);
 
-  const saveSessionFeeling = async () => {
+  const saveSessionFeeling = async (feeling: SessionFeeling) => {
     try {
-      await recordSessionFeeling(user?.uid ?? 'guest', sessionFeeling);
+      await recordSessionFeeling(user?.uid ?? 'guest', feeling);
     } catch (error) {
       console.warn('Could not save session feedback:', error);
     } finally {
@@ -155,19 +152,6 @@ export default function SessionDetailScreen({ route, navigation }: any) {
   const skipRecovery = () => {
     setRecoverySeconds(null);
     setSessionIndex(index => index + 1);
-  };
-
-  const addToQueue = async (video: HomeVideo) => {
-    try {
-      const saved = await AsyncStorage.getItem(QUEUE_STORAGE_KEY);
-      const queue: HomeVideo[] = saved ? JSON.parse(saved) : [];
-      if (!queue.some(item => item.video_id === video.video_id)) {
-        await AsyncStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify([...queue, video]));
-      }
-      showAppAlert('Added to queue', `${video.title} is in your video queue.`);
-    } catch {
-      showAppAlert('Could not add to queue', 'Please try again.');
-    }
   };
 
   const openUpNext = (videoId: string) => {
@@ -232,10 +216,6 @@ export default function SessionDetailScreen({ route, navigation }: any) {
             <Ionicons name={isFav(s.video_id) ? 'heart' : 'heart-outline'} size={15} color={isFav(s.video_id) ? '#D35BCF' : theme.text} />
             <Text style={{ color: theme.text, fontSize: 11, fontWeight: '700' }}>{isFav(s.video_id) ? 'Saved' : 'Favorite'}</Text>
           </Pressable>
-          <Pressable onPress={() => { void addToQueue(s); }} style={{ flex: 1, minHeight: 42, borderRadius: 15, backgroundColor: theme.dark ? '#FFFFFF12' : '#FFFFFFB8', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-            <Ionicons name="list-outline" size={15} color={theme.text} />
-            <Text style={{ color: theme.text, fontSize: 11, fontWeight: '700' }}>Add to queue</Text>
-          </Pressable>
           <Pressable onPress={() => { void promptVideoDownload(s); }} style={{ flex: 1, minHeight: 42, borderRadius: 15, backgroundColor: theme.dark ? '#FFFFFF12' : '#FFFFFFB8', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
             <Ionicons name="download-outline" size={15} color={theme.text} />
             <Text style={{ color: theme.text, fontSize: 11, fontWeight: '700' }}>Download</Text>
@@ -261,37 +241,34 @@ export default function SessionDetailScreen({ route, navigation }: any) {
           </Pressable>
         )) : <Text style={{ color: theme.subtext, fontSize: 12, paddingVertical: 8 }}>{sessionComplete ? 'You have completed todayâ€™s session.' : 'No more videos are queued for this session.'}</Text>}
       </ScrollView>
-      <Modal visible={feedbackVisible} transparent animationType="slide" onRequestClose={() => setFeedbackVisible(false)}>
-        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#090D20A8' }}>
-          <View style={{ borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 22, paddingTop: 14, paddingBottom: 28, backgroundColor: theme.dark ? '#141C4D' : '#FFF9FF' }}>
-            <View style={{ width: 42, height: 5, borderRadius: 3, alignSelf: 'center', backgroundColor: theme.dark ? '#FFFFFF35' : '#D8CFE1', marginBottom: 20 }} />
-            <Text style={{ color: theme.text, fontSize: 21, fontWeight: '800' }}>How did your session feel?</Text>
-            <Text style={{ color: theme.subtext, fontSize: 13, marginTop: 6, marginBottom: 17 }}>How was your energy during today’s workout?</Text>
-            {([
-              ['energized', 'Energized', 'I feel stronger and more energized'],
-              ['good', 'Just right', 'The session felt comfortable'],
-              ['tired', 'A little tired', 'It was more challenging today'],
-              ['low', 'Low energy or weak', 'I felt low on energy or weak'],
-            ] as [SessionFeeling, string, string][]).map(([value, title, detail]) => {
-              const active = sessionFeeling === value;
-              return <Pressable key={value} onPress={() => setSessionFeeling(value)} style={{ minHeight: 57, paddingHorizontal: 13, marginBottom: 8, borderRadius: 15, borderWidth: active ? 1.5 : 1, borderColor: active ? theme.primary : theme.dark ? '#FFFFFF20' : '#E6DDEC', backgroundColor: active ? (theme.dark ? '#253775' : '#F4E9F7') : (theme.dark ? '#FFFFFF08' : '#FFFFFF'), flexDirection: 'row', alignItems: 'center' }}>
-                <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: active ? 0 : 1, borderColor: theme.subtext, backgroundColor: active ? theme.primary : 'transparent', alignItems: 'center', justifyContent: 'center', marginRight: 11 }}>
-                  {active ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#FFFFFF' }} /> : null}
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: theme.text, fontSize: 13, fontWeight: '700' }}>{title}</Text>
-                  <Text style={{ color: theme.subtext, fontSize: 11, marginTop: 2 }}>{detail}</Text>
-                </View>
-              </Pressable>;
-            })}
-            <Pressable onPress={() => { void saveSessionFeeling(); }} style={{ minHeight: 50, marginTop: 6, borderRadius: 16, backgroundColor: theme.primary, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '800' }}>Save feedback</Text>
+      <Modal visible={feedbackVisible} animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setFeedbackVisible(false)}>
+        <LinearGradient colors={theme.dark ? ['#171B47', '#29234D'] : ['#F0C7F2', '#FBEAFC']} style={{ flex: 1 }}>
+          <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 17, paddingBottom: 130 }}>
+            <View style={{ alignItems: 'center' }}>
+              <View style={{ width: 66, height: 66, borderRadius: 33, backgroundColor: '#F0A800', alignItems: 'center', justifyContent: 'center', marginBottom: 13 }}>
+                <Ionicons name="time-outline" size={29} color="#16275F" />
+              </View>
+              <Text style={{ color: theme.text, fontSize: 20, fontWeight: '800', textAlign: 'center', marginBottom: 17 }}>
+                {route.params?.sessionTitle ?? (sessionVideoIds.length <= 1 ? 'Short session done' : 'Session done')}
+              </Text>
+            </View>
+            <View style={{ borderRadius: 17, padding: 13, backgroundColor: '#FFFFFF' }}>
+              <Text style={{ color: '#172B67', fontSize: 13, lineHeight: 19, fontWeight: '700', textAlign: 'center', marginBottom: 10 }}>How do you feel after today’s session?</Text>
+              {([
+                ['energized', 'Energetic'],
+                ['relaxed', 'Relaxed'],
+                ['tired', 'Tired'],
+              ] as [SessionFeeling, string][]).map(([feeling, label]) => (
+                <Pressable key={feeling} onPress={() => { void saveSessionFeeling(feeling); }} style={{ height: 37, borderRadius: 12, borderWidth: 1, borderColor: '#E7D5EC', backgroundColor: '#FBF2FC', alignItems: 'center', justifyContent: 'center', marginBottom: feeling === 'tired' ? 0 : 7 }}>
+                  <Text style={{ color: '#172B67', fontSize: 12, fontWeight: '700' }}>{label}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Pressable onPress={() => setFeedbackVisible(false)} style={{ alignSelf: 'center', padding: 12, marginTop: 4 }}>
+              <Text style={{ color: '#6D5D76', fontSize: 11, textDecorationLine: 'underline' }}>Not now</Text>
             </Pressable>
-            <Pressable onPress={() => setFeedbackVisible(false)} style={{ paddingVertical: 12, alignItems: 'center' }}>
-              <Text style={{ color: theme.subtext, fontSize: 12, fontWeight: '600' }}>Skip</Text>
-            </Pressable>
-          </View>
-        </View>
+          </SafeAreaView>
+        </LinearGradient>
       </Modal>
     </Screen>
   );

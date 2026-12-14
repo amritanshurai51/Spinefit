@@ -60,7 +60,7 @@ export default function LibraryScreen({ navigation }: { navigation: any }) {
   }, [favoriteVideos, query]);
   const planDays = useMemo(() => createWeekPlan(filteredVideos, selectedPlan), [filteredVideos, selectedPlan]);
   const planVideos = planDays.flatMap(day => day.videos);
-  const totalMinutes = Math.round(planVideos.reduce((sum, video) => sum + video.duration, 0) / 60);
+  const totalMinutes = planVideos.reduce((sum, video) => sum + Math.max(1, Math.round(video.duration / 60)), 0);
   const minutesPerWorkout = planVideos.length ? Math.round(totalMinutes / 5) : 0;
 
   const openVideo = (video: HomeVideo) => navigation.navigate('SessionDetail', { id: video.video_id });
@@ -138,7 +138,7 @@ export default function LibraryScreen({ navigation }: { navigation: any }) {
             <View style={{ flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', marginTop: 5, marginBottom: 18 }}>
               <Text style={{ color: ink, fontSize: 22, fontWeight: '800', marginRight: 12 }}>{selectedPlan}</Text>
               <Text style={{ color: ink, fontSize: 13, fontWeight: '700' }}>{planVideos.length} videos</Text>
-              <Text style={{ color: muted, fontSize: 13 }}> Â· about {minutesPerWorkout} min a day</Text>
+              <Text style={{ color: muted, fontSize: 13 }}> · about {minutesPerWorkout} min a day</Text>
             </View>
             <View>
               <View pointerEvents="none" style={{ position: 'absolute', top: 20, bottom: 34, left: 20, width: 2, backgroundColor: theme.dark ? '#FFFFFF1C' : '#D9D1E3' }} />
@@ -152,12 +152,12 @@ export default function LibraryScreen({ navigation }: { navigation: any }) {
                   {day.rest ? (
                     <View style={{ flex: 1, minHeight: 98, padding: 16, borderRadius: 25, borderWidth: 1, borderStyle: 'dashed', borderColor: theme.dark ? '#FFFFFF35' : '#D5C8E4', backgroundColor: theme.dark ? '#FFFFFF08' : 'rgba(255,255,255,0.4)', flexDirection: 'row', alignItems: 'center' }}>
                       <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: theme.dark ? '#FFFFFF12' : '#EEE5F8', alignItems: 'center', justifyContent: 'center', marginRight: 14 }}><Ionicons name="moon" size={23} color={ink} /></View>
-                      <View style={{ flex: 1 }}><Text style={{ color: ink, fontSize: 16, fontWeight: '800' }}>Day {day.day} Â· Rest day</Text><Text style={{ color: muted, fontSize: 12, lineHeight: 18, marginTop: 5 }}>No session. Only the 7 AM and 9 PM stretches.</Text></View>
+                      <View style={{ flex: 1 }}><Text style={{ color: ink, fontSize: 16, fontWeight: '800' }}>Day {day.day} · Rest day</Text><Text style={{ color: muted, fontSize: 12, lineHeight: 18, marginTop: 5 }}>No session. Only the 7 AM and 9 PM stretches.</Text></View>
                     </View>
                   ) : (
                     <View style={{ flex: 1, padding: 16, borderRadius: 27, backgroundColor: surface, shadowColor: '#31215A', shadowOpacity: theme.dark ? 0 : 0.07, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: theme.dark ? 0 : 2 }}>
                       <Text style={{ color: ink, fontSize: 16, fontWeight: '800' }}>Day {day.day}</Text>
-                      <Text style={{ color: muted, fontSize: 12, marginTop: 5, marginBottom: 12 }}>{day.videos.length} videos Â· {Math.round(day.videos.reduce((sum, video) => sum + video.duration, 0) / 60)} min</Text>
+                      <Text style={{ color: muted, fontSize: 12, marginTop: 5, marginBottom: 12 }}>{day.videos.length} videos · {day.videos.reduce((sum, video) => sum + Math.max(1, Math.round(video.duration / 60)), 0)} min</Text>
                       {day.videos.map((video, index) => videoRow(video, index))}
                       {day.videos.length === 0 && <Text style={{ color: muted, fontSize: 12, paddingVertical: 12 }}>Videos will appear here when available.</Text>}
                     </View>
